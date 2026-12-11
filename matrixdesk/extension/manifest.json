@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "MatrixDesk 矩翼通 · 真实会话与私信桥接助手",
+  "version": "1.0.0",
+  "description": "借鉴 Wechatsync / MultiPost 真实浏览器态架构，将抖音、视频号、公众号、小红书、百家号、搜狐号真实登录态与私信安全同步至 MatrixDesk 工作台。",
+  "permissions": ["cookies", "tabs", "storage", "activeTab"],
+  "host_permissions": [
+    "https://creator.douyin.com/*",
+    "https://channels.weixin.qq.com/*",
+    "https://mp.weixin.qq.com/*",
+    "https://creator.xiaohongshu.com/*",
+    "https://baijiahao.baidu.com/*",
+    "https://mp.sohu.com/*",
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MatrixDesk 会话桥接"
+  }
+}
