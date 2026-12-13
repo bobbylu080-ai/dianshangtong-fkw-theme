@@ -23,16 +23,21 @@ export const KEYWORD_RULES = [
   // 电商平台核心阵地
   { word: '抖店', weight: 22, group: 'ecommerce' },
   { word: '抖音电商', weight: 20, group: 'ecommerce' },
+  { word: '抖音', weight: 14, group: 'ecommerce' },
   { word: '拼多多', weight: 22, group: 'ecommerce' },
   { word: '淘天', weight: 16, group: 'ecommerce' },
   { word: '淘宝', weight: 15, group: 'ecommerce' },
   { word: '天猫', weight: 16, group: 'ecommerce' },
   { word: '京东', weight: 14, group: 'ecommerce' },
   { word: '快手电商', weight: 16, group: 'ecommerce' },
+  { word: '快手', weight: 12, group: 'ecommerce' },
   { word: '视频号小店', weight: 18, group: 'ecommerce' },
   { word: '小红书电商', weight: 16, group: 'ecommerce' },
+  { word: '小红书', weight: 12, group: 'ecommerce' },
   { word: '直播电商', weight: 18, group: 'ecommerce' },
-  { word: '电商', weight: 10, group: 'ecommerce' },
+  { word: '跨境电商', weight: 16, group: 'ecommerce' },
+  { word: '平台经济', weight: 14, group: 'ecommerce' },
+  { word: '电商', weight: 12, group: 'ecommerce' },
 
   // 电商开票与财税高频痛点
   { word: '仅退款红冲', weight: 30, group: 'pain' },
@@ -47,9 +52,12 @@ export const KEYWORD_RULES = [
   { word: '无票采购', weight: 22, group: 'pain' },
   { word: '成本票', weight: 18, group: 'pain' },
   { word: '进项发票', weight: 18, group: 'pain' },
+  { word: '进项抵扣', weight: 18, group: 'pain' },
   { word: '未开票收入', weight: 22, group: 'risk' },
   { word: '私户收款', weight: 22, group: 'risk' },
   { word: '公私不分', weight: 20, group: 'risk' },
+  { word: '代扣代缴', weight: 18, group: 'policy' },
+  { word: '合规开票', weight: 24, group: 'etax' },
   { word: '批量开票', weight: 22, group: 'saas' },
   { word: '自动开票', weight: 22, group: 'saas' },
   { word: '聚合开票', weight: 24, group: 'saas' },
@@ -59,15 +67,33 @@ export const KEYWORD_RULES = [
   { word: 'XML', weight: 14, group: 'etax' },
   { word: '业财一体化', weight: 16, group: 'saas' },
 
-  // 泛财税加分项
-  { word: '增值税', weight: 12, group: 'general' },
-  { word: '企业所得税', weight: 10, group: 'general' },
-  { word: '汇算清缴', weight: 10, group: 'general' },
-  { word: '税负率', weight: 14, group: 'risk' },
-  { word: '电子发票', weight: 14, group: 'etax' },
-  { word: '发票', weight: 10, group: 'etax' },
-  { word: '财税合规', weight: 14, group: 'risk' },
-  { word: 'SaaS', weight: 10, group: 'saas' },
+  // 泛财税与每日政策快讯加分项
+  { word: '财政部', weight: 14, group: 'policy' },
+  { word: '税务局', weight: 16, group: 'policy' },
+  { word: '增值税法', weight: 20, group: 'policy' },
+  { word: '增值税', weight: 16, group: 'general' },
+  { word: '企业所得税', weight: 14, group: 'general' },
+  { word: '个人所得税', weight: 12, group: 'general' },
+  { word: '汇算清缴', weight: 14, group: 'general' },
+  { word: '税负率', weight: 16, group: 'risk' },
+  { word: '电子发票', weight: 18, group: 'etax' },
+  { word: '发票', weight: 14, group: 'etax' },
+  { word: '开票', weight: 16, group: 'etax' },
+  { word: '税务', weight: 12, group: 'policy' },
+  { word: '税收', weight: 12, group: 'policy' },
+  { word: '税费', weight: 12, group: 'policy' },
+  { word: '纳税', weight: 12, group: 'policy' },
+  { word: '退税', weight: 12, group: 'general' },
+  { word: '抵扣', weight: 14, group: 'general' },
+  { word: '小微企业', weight: 14, group: 'general' },
+  { word: '个体工商户', weight: 14, group: 'general' },
+  { word: '财税合规', weight: 16, group: 'risk' },
+  { word: '财税', weight: 14, group: 'general' },
+  { word: '财务', weight: 10, group: 'general' },
+  { word: '会计', weight: 10, group: 'general' },
+  { word: '商家', weight: 10, group: 'ecommerce' },
+  { word: '零售', weight: 10, group: 'ecommerce' },
+  { word: 'SaaS', weight: 12, group: 'saas' },
 ];
 
 const ANGLE_PRESETS = [
@@ -141,11 +167,15 @@ export function scoreRadarItem(item) {
     rawScore += 10;
   }
 
-  // 时效加分（24小时内 +6，72小时内 +3）
-  const pubTime = new Date(item.published_at || Date.now()).getTime();
-  const ageHours = Math.max(0, (Date.now() - pubTime) / (3600 * 1000));
-  if (ageHours <= 24) rawScore += 6;
-  else if (ageHours <= 72) rawScore += 3;
+  // 仅当命中了至少一个领域关键词时叠加时效加权，避免无关热点凭“新鲜度”混入高分榜
+  if (rawScore > 0) {
+    const pubTime = new Date(item.published_at || Date.now()).getTime();
+    const ageHours = Math.max(0, (Date.now() - pubTime) / (3600 * 1000));
+    if (ageHours <= 24) rawScore += 16;
+    else if (ageHours <= 72) rawScore += 8;
+    else if (ageHours > 24 * 90) rawScore -= 28;
+    else if (ageHours > 24 * 30) rawScore -= 12;
+  }
 
   const score = Math.min(100, Math.max(0, rawScore));
 

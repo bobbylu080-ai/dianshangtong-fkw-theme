@@ -6,33 +6,45 @@
 
 export const DEFAULT_RSS_SOURCES = [
   {
-    name: '实时财经 · 数电票与国税总局动态',
-    url: 'https://www.bing.com/news/search?q=%E6%95%B0%E7%94%B5%E7%A5%A8+OR+%E6%95%B0%E7%94%B5%E5%8F%91%E7%A5%A8+OR+%E5%9B%BD%E5%AE%B6%E7%A8%8E%E5%8A%A1%E6%80%BB%E5%B1%80&format=rss&mkt=zh-CN',
+    name: '新浪财经 · 实时滚动财经 (JSON)',
+    url: 'https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&k=&num=50&page=1',
+    category: '财经快讯',
+    enabled: 1,
+  },
+  {
+    name: '新浪科技 · 互联网与电商动态 (JSON)',
+    url: 'https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2515&k=&num=50&page=1',
+    category: '电商行业',
+    enabled: 1,
+  },
+  {
+    name: '东方财富 · 7×24全球财经快讯 (JSON)',
+    url: 'https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=50',
+    category: '财经快讯',
+    enabled: 1,
+  },
+  {
+    name: '东方财富 · 国内经济政策快讯 (JSON)',
+    url: 'https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=103&sortEnd=&pageSize=50',
     category: '税务政策',
     enabled: 1,
   },
   {
-    name: '实时财经 · 金税四期与电商涉税报送',
-    url: 'https://www.bing.com/news/search?q=%E9%87%91%E7%A8%8E%E5%9B%9B%E6%9C%9F+OR+%E4%BA%92%E8%81%94%E7%BD%91%E5%B9%B3%E5%8F%B0%E4%BC%81%E4%B8%9A%E6%B6%89%E7%A8%8E%E4%BF%A1%E6%81%AF+OR+%E7%94%B5%E5%95%86%E7%A8%8E%E5%8A%A1%E7%A8%BD%E6%9F%A5&format=rss&mkt=zh-CN',
-    category: '稽查预警',
+    name: '华尔街见闻 · 7×24财经快讯 (JSON)',
+    url: 'https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=50',
+    category: '财经快讯',
     enabled: 1,
   },
   {
-    name: '实时电商 · 抖店拼多多开票与仅退款红冲',
-    url: 'https://www.bing.com/news/search?q=(%E6%8A%96%E5%BA%97+OR+%E6%8B%BC%E5%A4%9A%E5%A4%9A+OR+%E7%9B%B4%E6%92%AD%E7%94%B5%E5%95%86)+(%E5%8F%91%E7%A5%A8+OR+%E4%BB%85%E9%80%80%E6%AC%BE+OR+%E7%BA%A2%E5%86%B2+OR+%E7%A8%8E%E5%8A%A1)&format=rss&mkt=zh-CN',
-    category: '平台实务',
+    name: '上海市税务局 · 热点问答直抓 (官网)',
+    url: 'https://shanghai.chinatax.gov.cn/zcfw/rdwd/index.html',
+    category: '税务政策',
     enabled: 1,
   },
   {
-    name: '实时财税 · 小规模500万与电商合规开票',
-    url: 'https://www.bing.com/news/search?q=(%E5%B0%8F%E8%A7%84%E6%A8%A1%E7%BA%B3%E7%A8%8E%E4%BA%BA+500%E4%B8%87)+OR+(%E7%94%B5%E5%95%86+%E8%B4%A2%E7%A8%8E%E5%90%88%E8%A7%84)+OR+%E4%B9%90%E4%BC%81+%E6%95%B0%E7%94%B5%E5%8F%91%E7%A5%A8&format=rss&mkt=zh-CN',
-    category: '开票实务',
-    enabled: 1,
-  },
-  {
-    name: '36氪 · 新消费与电商商业动态',
-    url: 'https://36kr.com/feed',
-    category: '电商行业',
+    name: '国家税务总局 · 政策法规库最新文件 (官网)',
+    url: 'https://fgk.chinatax.gov.cn/zcfgk/c100027/list.html',
+    category: '税务政策',
     enabled: 1,
   },
 ];

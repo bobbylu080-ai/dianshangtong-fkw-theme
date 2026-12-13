@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import { TaxMediaDB } from '../src/db/database.mjs';
 import { buildCuratedFallbackItems } from '../src/data/seeds.mjs';
-import { parseFeedXml, unwrapArticleUrl } from '../src/services/rss.mjs';
+import {
+  parseFeedXml,
+  unwrapArticleUrl,
+  parseSinaRollJson,
+  parseEastmoneyFastJson,
+  parseWscnLivesJson,
+  parseChinataxHtmlList,
+} from '../src/services/rss.mjs';
 import { scoreRadarItem } from '../src/services/scorer.mjs';
 import {
   formatWeComDailyMarkdown,
@@ -127,6 +134,71 @@ test('2. RSS 2.0 / Atom 解析、Bing 重定向直达还原与保底官文链接
   assert.equal(atomItems.length, 1);
   assert.equal(atomItems[0].url, 'https://example.com/atom1');
   assert.match(atomItems[0].title, /500万临界点/);
+});
+
+test('2b. 国内实时财经 JSON（新浪/东财/华尔街见闻）与税务局官网 HTML 列表解析', () => {
+  const sinaItems = parseSinaRollJson({
+    result: {
+      data: [
+        {
+          title: '多地税务局推进数电票合规开票与电商平台涉税信息核验',
+          url: 'https://finance.sina.com.cn/jjxw/2026-12-13/doc-demo1.shtml',
+          intro: '抖店与拼多多商家关注仅退款红冲',
+          ctime: '1765612800',
+          media_name: '第一财经',
+        },
+      ],
+    },
+  });
+  assert.equal(sinaItems.length, 1);
+  assert.equal(sinaItems[0].url, 'https://finance.sina.com.cn/jjxw/2026-12-13/doc-demo1.shtml');
+  assert.match(sinaItems[0].source, /第一财经/);
+
+  const emItems = parseEastmoneyFastJson({
+    data: {
+      fastNewsList: [
+        {
+          code: '20261213100100',
+          title: '国家税务总局明确增值税进项发票抵扣新口径',
+          summary: '强化电商平台企业涉税信息报送与数电发票归档',
+          showTime: '2026-12-13 08:20:00',
+        },
+      ],
+    },
+  });
+  assert.equal(emItems.length, 1);
+  assert.equal(emItems[0].url, 'https://finance.eastmoney.com/a/20261213100100.html');
+
+  const wscnItems = parseWscnLivesJson({
+    data: {
+      items: [
+        {
+          id: 998877,
+          title: '',
+          content_text: '【财政部与国家税务总局发布小微企业增值税延续政策】利好电商与零售商家减负。',
+          display_time: 1765612800,
+          uri: 'https://wallstreetcn.com/livenews/998877',
+        },
+      ],
+    },
+  });
+  assert.equal(wscnItems.length, 1);
+  assert.equal(wscnItems[0].title, '财政部与国家税务总局发布小微企业增值税延续政策');
+  assert.equal(wscnItems[0].url, 'https://wallstreetcn.com/livenews/998877');
+
+  const taxHtml = `<ul>
+    <li><a href="./202612/t480001.html">增值税进项发票合规抵扣的相关热点问答</a><span>2026-12-07</span></li>
+    <li><a href="./index.html">首页</a></li>
+    <li><a href="../zcjd/202611/t479999.html">境内单位代扣代缴自然人增值税的相关热点问答</a><span>2026-11-10</span></li>
+  </ul>`;
+  const taxItems = parseChinataxHtmlList(
+    taxHtml,
+    'https://shanghai.chinatax.gov.cn/zcfw/rdwd/index.html',
+    '上海市税务局 · 热点问答'
+  );
+  assert.equal(taxItems.length, 2);
+  assert.equal(taxItems[0].url, 'https://shanghai.chinatax.gov.cn/zcfw/rdwd/202612/t480001.html');
+  assert.equal(taxItems[1].url, 'https://shanghai.chinatax.gov.cn/zcfw/zcjd/202611/t479999.html');
 });
 
 test('3. 电商财务开票 SaaS 相关性打分与切入角度生成', () => {

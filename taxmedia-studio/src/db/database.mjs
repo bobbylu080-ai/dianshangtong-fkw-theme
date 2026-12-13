@@ -113,12 +113,29 @@ export class TaxMediaDB {
 
   _seedDefaults() {
     const countRow = this.db.prepare('SELECT COUNT(*) AS cnt FROM rss_sources').get();
+    const insert = this.db.prepare(
+      'INSERT OR IGNORE INTO rss_sources (name, url, category, enabled) VALUES (?, ?, ?, ?)'
+    );
     if (countRow.cnt === 0) {
-      const insert = this.db.prepare(
-        'INSERT OR IGNORE INTO rss_sources (name, url, category, enabled) VALUES (?, ?, ?, ?)'
-      );
       for (const src of DEFAULT_RSS_SOURCES) {
         insert.run(src.name, src.url, src.category, src.enabled);
+      }
+    } else {
+      // 若老库仍残留已失效的 rsshub.app / bing.com 默认源，平滑升级补入新实时源并停用失效源
+      const hasLegacy = this.db
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM rss_sources WHERE url LIKE '%rsshub.app%' OR url LIKE '%bing.com/news/search%'"
+        )
+        .get().cnt;
+      if (hasLegacy > 0) {
+        this.db
+          .prepare(
+            "UPDATE rss_sources SET enabled = 0 WHERE url LIKE '%rsshub.app%' OR url LIKE '%bing.com/news/search%'"
+          )
+          .run();
+        for (const src of DEFAULT_RSS_SOURCES) {
+          insert.run(src.name, src.url, src.category, src.enabled);
+        }
       }
     }
 

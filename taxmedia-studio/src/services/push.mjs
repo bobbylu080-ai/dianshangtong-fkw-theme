@@ -77,6 +77,42 @@ function sliceLineByUtf8Bytes(line, maxBytes) {
 }
 
 /**
+ * 每日推送多样性精选算法：
+ * 保证每家来源网站/域名最多入选 maxPerDomain 条（默认 3 条），避免单一税务官文列表霸榜而挤掉当日新浪/东财/华尔街见闻实时快讯
+ */
+export function selectDiverseTopItems(candidates = [], { top = 8, maxPerDomain = 3 } = {}) {
+  const picked = [];
+  const overflow = [];
+  const hostCounts = new Map();
+
+  for (const item of candidates) {
+    let hostKey = item.source || 'unknown';
+    try {
+      const h = new URL(item.url).hostname.toLowerCase();
+      // 合并 chinatax.gov.cn 子域为同一官文类别配额，确保同时留足席位给当日财经快讯
+      hostKey = h.endsWith('chinatax.gov.cn') ? 'chinatax.gov.cn' : h;
+    } catch {
+      // keep fallback key
+    }
+
+    const cnt = hostCounts.get(hostKey) || 0;
+    if (cnt < maxPerDomain) {
+      picked.push(item);
+      hostCounts.set(hostKey, cnt + 1);
+      if (picked.length >= top) break;
+    } else {
+      overflow.push(item);
+    }
+  }
+
+  for (const item of overflow) {
+    if (picked.length >= top) break;
+    picked.push(item);
+  }
+  return picked;
+}
+
+/**
  * 将企业微信 Markdown 文本按 UTF-8 字节上限（默认 4096 字节）自动安全分片
  * - 优先按段落/条目边界（\n\n）切分，其次按换行符（\n）、标点、码点切分
  * - 自动为多片消息注入续报页眉/页脚，并严格保证每一片最终字节数 <= maxBytes（防 errcode 40058）
