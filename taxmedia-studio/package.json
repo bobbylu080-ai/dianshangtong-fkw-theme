@@ -1,0 +1,33 @@
+{
+  "name": "taxmedia-studio",
+  "version": "1.0.0",
+  "description": "财税媒工坊 · TaxMedia Studio — 面向中国大陆电商财务开票 SaaS 的零依赖多平台自媒体内容生产与每日财税热点推送工作台",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/server.mjs",
+    "dev": "node --watch --no-warnings=ExperimentalWarning src/server.mjs",
+    "daily-push": "node --no-warnings=ExperimentalWarning scripts/daily-push-cli.mjs",
+    "daily-push:dry": "node --no-warnings=ExperimentalWarning scripts/daily-push-cli.mjs --dry-run",
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.mjs"
+  },
+  "keywords": [
+    "tax",
+    "e-commerce",
+    "saas",
+    "invoicing",
+    "wecom",
+    "xiaohongshu",
+    "wechat",
+    "douyin",
+    "baijiahao",
+    "sohu",
+    "rss",
+    "node-sqlite"
+  ],
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}
