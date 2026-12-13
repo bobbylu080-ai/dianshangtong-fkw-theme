@@ -1,0 +1,52 @@
+name: 每日电商财税热点推送（企业微信）
+
+on:
+  schedule:
+    # 每天北京时间 08:30（UTC 00:30）自动运行
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "仅模拟预览分片结果，不发送真实企业微信推送"
+        required: false
+        default: false
+        type: boolean
+      top_n:
+        description: "每日精选推送条数"
+        required: false
+        default: "8"
+        type: string
+
+jobs:
+  daily-push:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: taxmedia-studio
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 抓取电商财税热点并推送企业微信群（4096B 安全分片）
+        env:
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          DINGTALK_WEBHOOK: ${{ secrets.DINGTALK_WEBHOOK }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          BRAND_NAME: ${{ secrets.BRAND_NAME || '电商通开票SaaS' }}
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'local' }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          DAILY_TOP_N: ${{ github.event.inputs.top_n || '8' }}
+          MIN_SCORE: "20"
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: node scripts/daily-push-cli.mjs
