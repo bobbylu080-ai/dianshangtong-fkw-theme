@@ -167,11 +167,15 @@ export function scoreRadarItem(item) {
     rawScore += 10;
   }
 
-  // 时效加分（24小时内 +6，72小时内 +3）
-  const pubTime = new Date(item.published_at || Date.now()).getTime();
-  const ageHours = Math.max(0, (Date.now() - pubTime) / (3600 * 1000));
-  if (ageHours <= 24) rawScore += 6;
-  else if (ageHours <= 72) rawScore += 3;
+  // 仅当命中了至少一个领域关键词时叠加时效加权，避免无关热点凭“新鲜度”混入高分榜
+  if (rawScore > 0) {
+    const pubTime = new Date(item.published_at || Date.now()).getTime();
+    const ageHours = Math.max(0, (Date.now() - pubTime) / (3600 * 1000));
+    if (ageHours <= 24) rawScore += 16;
+    else if (ageHours <= 72) rawScore += 8;
+    else if (ageHours > 24 * 90) rawScore -= 28;
+    else if (ageHours > 24 * 30) rawScore -= 12;
+  }
 
   const score = Math.min(100, Math.max(0, rawScore));
 

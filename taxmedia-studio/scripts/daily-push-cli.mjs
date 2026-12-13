@@ -12,7 +12,7 @@
 import { loadDotEnv, getBeijingDateParts } from '../src/utils/env.mjs';
 import { TaxMediaDB } from '../src/db/database.mjs';
 import { refreshRadarFeeds } from '../src/services/rss.mjs';
-import { dispatchDailyPush } from '../src/services/push.mjs';
+import { dispatchDailyPush, selectDiverseTopItems } from '../src/services/push.mjs';
 
 loadDotEnv();
 
@@ -63,14 +63,15 @@ async function main() {
       `[TaxMedia Daily Push] 情报抓取完成: 实时条数=${refreshRes.fetchedLiveCount}, 高相关=${refreshRes.highValueLiveCount}, 保底补齐=${refreshRes.fallbackUsed}`
     );
 
-    const items = db.listRadarItems({
-      limit: args.top,
+    const candidates = db.listRadarItems({
+      limit: Math.max(args.top * 5, 40),
       minScore: args.minScore,
     });
+    const items = selectDiverseTopItems(candidates, { top: args.top, maxPerDomain: 3 });
 
     items.forEach((it, idx) => {
       console.log(
-        `[TaxMedia Pick #${idx + 1}] (${it.is_fallback ? '官文保底' : '实时新闻'} | ${it.score}分) ${it.title} -> ${it.url}`
+        `[TaxMedia Pick #${idx + 1}] (${it.is_fallback ? '官文保底' : '实时新闻'} | ${it.score}分 | ${it.source}) ${it.title} -> ${it.url}`
       );
     });
 

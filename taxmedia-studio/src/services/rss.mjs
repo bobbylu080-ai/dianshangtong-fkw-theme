@@ -222,14 +222,15 @@ export function parseChinataxHtmlList(htmlText = '', baseUrl = '', sourceName = 
 
   // 匹配列表页中带文章链接的 <a> 标签，并在前后窗口捕捉发布日期 YYYY-MM-DD
   const linkRegex = /<a\b[^>]*href=["']([^"'#]+?\.(?:s?html))["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const maxAgeMs = 180 * 24 * 3600 * 1000;
   let match;
   while ((match = linkRegex.exec(html)) !== null) {
     const rawHref = decodeHtmlEntities(match[1]).trim();
-    const title = stripHtmlTags(match[2]);
-    if (!title || title.length < 8) continue;
+    const rawTitle = stripHtmlTags(match[2]);
+    if (!rawTitle || rawTitle.length < 8) continue;
     // 跳过导航、翻页与索引页链接
     if (/index\.s?html$|list(_\d+)?\.s?html$/i.test(rawHref)) continue;
-    if (/^(首页|上一页|下一页|尾页|更多|网站地图|关于我们)$/.test(title)) continue;
+    if (/^(首页|上一页|下一页|尾页|更多|网站地图|关于我们)$/.test(rawTitle)) continue;
 
     let absUrl = '';
     try {
@@ -240,20 +241,38 @@ export function parseChinataxHtmlList(htmlText = '', baseUrl = '', sourceName = 
     if (!/^https?:\/\//i.test(absUrl) || seen.has(absUrl)) continue;
     seen.add(absUrl);
 
-    // 在链接附近 260 字符上下文里提取日期
+    // 优先从标题尾部或链接附近 260 字符上下文提取日期
     const ctxStart = Math.max(0, match.index - 80);
     const ctxEnd = Math.min(html.length, match.index + match[0].length + 220);
     const snippet = html.slice(ctxStart, ctxEnd);
-    const dateMatch = snippet.match(/(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/);
+    const dateMatch =
+      rawTitle.match(/(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/) ||
+      snippet.match(/(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/);
     const dateStr = dateMatch ? dateMatch[1].replace(/[/.]/g, '-') : '';
+    const pubIso = normalizePublishedDate(dateStr);
+
+    // 跳过超过 180 天的历史清理/归档文件（避免 2010 年老文件混入每日热点）
+    if (dateStr && Date.now() - new Date(pubIso).getTime() > maxAgeMs) {
+      continue;
+    }
+
+    // 清洗标题：去掉列表自带的序号、圆点、重复发文字号尾部日期
+    const cleanTitle = rawTitle
+      .replace(/^[·•▪●\-\s]+/, '')
+      .replace(/^\d{1,3}[\s.、]+/, '')
+      .replace(/\s+20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\s*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (cleanTitle.length < 6) continue;
 
     items.push({
-      guid: makeGuid(absUrl, title),
-      title,
+      guid: makeGuid(absUrl, cleanTitle),
+      title: cleanTitle,
       url: absUrl,
       source: sourceName,
-      published_at: normalizePublishedDate(dateStr),
-      summary: `${sourceName}最新发布：${title}（点击直达官方政策原文）`,
+      published_at: pubIso,
+      summary: `${sourceName}发布（${dateStr || '最新'}）：${cleanTitle}`,
       is_fallback: false,
     });
 
