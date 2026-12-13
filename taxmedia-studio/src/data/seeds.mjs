@@ -1,44 +1,45 @@
 /**
- * 预置大陆电商财税 RSS 订阅源与内置行业情报保底库
- * 借鉴 liyown/ai-trend-publish 的多源聚合与容错降级设计
+ * 预置大陆电商财税实时 RSS 订阅源与权威官文保底库
+ * - 默认优先接入全球与国内均稳定直连的 Bing 中文新闻 RSS（解析器自动还原直达原文 URL）
+ * - 保底情报库每条均绑定国家税务总局 / 省市税务局对应的具体政策公告或热点问答直达页（绝不复用首页）
  */
 
 export const DEFAULT_RSS_SOURCES = [
   {
-    name: '国家税务总局·政策发布（RSSHub镜像）',
-    url: 'https://rsshub.app/chinatax/latest',
+    name: '实时财经 · 数电票与国税总局动态',
+    url: 'https://www.bing.com/news/search?q=%E6%95%B0%E7%94%B5%E7%A5%A8+OR+%E6%95%B0%E7%94%B5%E5%8F%91%E7%A5%A8+OR+%E5%9B%BD%E5%AE%B6%E7%A8%8E%E5%8A%A1%E6%80%BB%E5%B1%80&format=rss&mkt=zh-CN',
     category: '税务政策',
     enabled: 1,
   },
   {
-    name: '第一财经·税务与政策快讯',
-    url: 'https://rsshub.app/yicai/brief',
-    category: '财经观察',
+    name: '实时财经 · 金税四期与电商涉税报送',
+    url: 'https://www.bing.com/news/search?q=%E9%87%91%E7%A8%8E%E5%9B%9B%E6%9C%9F+OR+%E4%BA%92%E8%81%94%E7%BD%91%E5%B9%B3%E5%8F%B0%E4%BC%81%E4%B8%9A%E6%B6%89%E7%A8%8E%E4%BF%A1%E6%81%AF+OR+%E7%94%B5%E5%95%86%E7%A8%8E%E5%8A%A1%E7%A8%BD%E6%9F%A5&format=rss&mkt=zh-CN',
+    category: '稽查预警',
     enabled: 1,
   },
   {
-    name: '36氪·新消费与电商动态',
+    name: '实时电商 · 抖店拼多多开票与仅退款红冲',
+    url: 'https://www.bing.com/news/search?q=(%E6%8A%96%E5%BA%97+OR+%E6%8B%BC%E5%A4%9A%E5%A4%9A+OR+%E7%9B%B4%E6%92%AD%E7%94%B5%E5%95%86)+(%E5%8F%91%E7%A5%A8+OR+%E4%BB%85%E9%80%80%E6%AC%BE+OR+%E7%BA%A2%E5%86%B2+OR+%E7%A8%8E%E5%8A%A1)&format=rss&mkt=zh-CN',
+    category: '平台实务',
+    enabled: 1,
+  },
+  {
+    name: '实时财税 · 小规模500万与电商合规开票',
+    url: 'https://www.bing.com/news/search?q=(%E5%B0%8F%E8%A7%84%E6%A8%A1%E7%BA%B3%E7%A8%8E%E4%BA%BA+500%E4%B8%87)+OR+(%E7%94%B5%E5%95%86+%E8%B4%A2%E7%A8%8E%E5%90%88%E8%A7%84)+OR+%E4%B9%90%E4%BC%81+%E6%95%B0%E7%94%B5%E5%8F%91%E7%A5%A8&format=rss&mkt=zh-CN',
+    category: '开票实务',
+    enabled: 1,
+  },
+  {
+    name: '36氪 · 新消费与电商商业动态',
     url: 'https://36kr.com/feed',
     category: '电商行业',
-    enabled: 1,
-  },
-  {
-    name: '虎嗅·商业与零售观察',
-    url: 'https://www.huxiu.com/rss/0.xml',
-    category: '电商行业',
-    enabled: 1,
-  },
-  {
-    name: '中国政府网·财税与营商政策',
-    url: 'https://rsshub.app/gov/zhengce/zuixin',
-    category: '税务政策',
     enabled: 1,
   },
 ];
 
 /**
- * 当外网 RSS 源限流/不可达或首次初始化时提供的真实电商财税热点情报库（按当日时间动态生成时间戳）
- * 每条均贴合中国大陆电商财务开票 SaaS 一线痛点
+ * 权威政策与实务保底情报库（仅在离线模式或实时新闻源命中不足时补充）
+ * 每条均指向国家税务总局 / 省市税务局对应的具体公告原文、官方解读或稽查案例直达页（互不重复）
  */
 export function buildCuratedFallbackItems(now = new Date()) {
   const hourMs = 3600 * 1000;
@@ -46,76 +47,76 @@ export function buildCuratedFallbackItems(now = new Date()) {
 
   return [
     {
-      guid: 'curated-chinatax-etax-quota-2026',
-      title: '国家税务总局推进数电票额度动态调整机制，高频电商大促期间授信额度如何提前预警',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 政策风向',
+      guid: 'curated-chinatax-etax-2024-11',
+      title: '国家税务总局全面推广数电票（2024年第11号公告）：高频电商大促授信额度如何提前预警',
+      url: 'https://fgk.chinatax.gov.cn/zcfgk/c100012/c5236067/content.html',
+      source: '国家税务总局政策法规库',
       published_at: iso(2),
       summary:
-        '税务部门进一步强化全面数字化电子发票（数电票）授信额度动态风控管理。抖店、拼多多、天猫等平台大促爆单期间，若未提前核对当月开票额度与历史退单率，极易出现额度不足导致无法及时向消费者交付发票、触发平台延迟开票判罚。',
+        '依据《国家税务总局关于推广应用全面数字化电子发票的公告》，税务部门全面实行数电票授信额度动态风控管理。抖店、拼多多、天猫等平台大促爆单期间，若未提前核对当月开票额度与历史退单率，极易出现额度不足导致无法及时向消费者交付发票、触发平台延迟开票判罚。',
     },
     {
-      guid: 'curated-refund-only-red-invoice-2026',
-      title: '抖店与拼多多「仅退款」订单激增，已开蓝字数电票跨月红冲操作实务与多缴税避坑指南',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 平台实务',
+      guid: 'curated-refund-only-red-invoice-qa',
+      title: '抖店与拼多多「仅退款」订单激增，已开蓝字数电票红冲与额度调整官方问答实务',
+      url: 'https://shanghai.chinatax.gov.cn/zcfw/rdwd/202508/t477256.html',
+      source: '上海市税务局 · 热点问答',
       published_at: iso(4),
       summary:
-        '电商售后高频出现的“仅退款”与部分退款场景下，若消费者已申请开具蓝字数电票，商家未及时发起红字信息确认单并开具红字发票冲减销项，将导致账面收入虚高与增值税多缴。通过订单状态联动自动触发红冲任务，可显著降低财务人工核对成本。',
+        '电商售后高频出现的“仅退款”与部分退款场景下，蓝字数电票不支持传统作废，商家未及时发起红字信息确认单并开具红字数电票冲减销项，将导致账面收入虚高与增值税多缴。通过订单状态联动自动触发红冲任务，可显著降低财务人工核对成本。',
     },
     {
-      guid: 'curated-500w-threshold-golden-tax-4',
-      title: '金税四期平台涉税信息交叉比对升级：电商多店铺逼近500万临界点如何合规应对',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 稽查预警',
+      guid: 'curated-500w-threshold-2025-16',
+      title: '国税总局2025年第16号公告明确连续12个月500万临界点：电商多店铺逼近阈值如何合规应对',
+      url: 'https://fgk.chinatax.gov.cn/zcfgk/c100012/c5241472/content.html',
+      source: '国家税务总局政策法规库',
       published_at: iso(6),
       summary:
-        '随着金税四期以数治税深入推进，电商平台报送流水、未开票收入申报与银行收款数据实现多维比对。小规模纳税人连续12个月应税销售额逼近500万临界点时，被动强制转为一般纳税人将面临进项发票缺口与税负骤升风险，亟需事前预警与多主体合规规划。',
+        '公告进一步明确互联网平台内从业人员及小规模纳税人增值税减按1%优惠与连续12个月累计500万元临界点衔接要求。小规模主体逼近500万时，被动强制转为一般纳税人将面临进项发票缺口与税负骤升风险，亟需事前滚动预警与合规规划。',
     },
     {
-      guid: 'curated-pdd-douyin-multi-store-batch',
-      title: '拼多多与抖店新规收紧开票时效考核：大促日均万单如何用聚合开票SaaS实现自动化开票',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 平台新规',
+      guid: 'curated-platform-tax-reporting-2025-15',
+      title: '互联网平台企业涉税信息按季报送落地（2025年第15号公告）：抖店拼多多商家账票核对指南',
+      url: 'https://fgk.chinatax.gov.cn/zcfgk/c100012/c5241477/content.html',
+      source: '国家税务总局政策法规库',
       published_at: iso(9),
       summary:
-        '主流电商平台对买家申请开票后的履约时效提出更严格要求，超时未开具电子发票可能影响店铺体验分甚至面临赔付。对于同时经营抖店、拼多多、淘宝及视频号小店的商家，依赖人工逐笔录入极易错开漏开，多平台订单自动抓取+数电票批量开具回传成为标配。',
+        '国家税务总局明确互联网平台企业按季度向税务机关报送平台内经营者身份信息与上季度收入信息。对于同时经营抖店、拼多多、淘宝及视频号小店的商家，订单流水与开票申报数据交叉比对趋严，多平台聚合自动开票与台账核对成为标配。',
     },
     {
-      guid: 'curated-no-invoice-purchase-cost',
-      title: '直播电商无票采购与达人佣金入账难题：金税四期下如何规范成本票与业财一体化核算',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 财税合规',
+      guid: 'curated-tax-audit-cases-2026',
+      title: '税务稽查典型案例警示：电商无票采购、虚抵进项与公私不分风险如何用四流合一化解',
+      url: 'https://jiangsu.chinatax.gov.cn/art/2026/3/20/art_8954_1719724.html',
+      source: '江苏省税务局 · 稽查警示',
       published_at: iso(13),
       summary:
-        '大批服饰、美妆与百货类电商商家存在档口采购无进项发票、平台投流与达人分佣票据零散等痛点。在一般纳税人税负率预警收紧背景下，建立订单—收款—开票—进项四流合一的电子台账，成为规避税务稽查补税滞纳金的核心抓手。',
+        '典型税务稽查案例显示，无真实交易取得虚开专票或无票采购导致进项失真，不仅面临追缴税款与滞纳金罚款，纳税信用还会直接降为D级。建立订单—收款—开票—进项四流合一电子台账，成为电商财税合规核心防线。',
     },
     {
-      guid: 'curated-leqi-direct-connect-saas',
-      title: '乐企直连与数电票接口能力持续扩展：中大型电商品牌如何打通ERP与财务自动开票闭环',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 数字化趋势',
+      guid: 'curated-leqi-direct-connect-2026',
+      title: '乐企联用规范指引发布：中大型多店铺电商品牌如何打通ERP与数电票自动化开票闭环',
+      url: 'https://shanghai.chinatax.gov.cn/xxgk/tzgg/202601/t479230.html',
+      source: '上海市税务局 · 通知公告',
       published_at: iso(18),
       summary:
-        '国家税务总局持续推进乐企自用与乐企联用服务落地，大型多店铺电商集团正加速以 API 自动化开票替代传统税盘托管模式，实现订单确认收货后自动蓝票开具、售后退单自动红冲与电子会计档案自动归档。',
+        '乐企自用与乐企联用规范指引持续完善，支持直连单位通过自有信息系统向生态商家提供数电票全流程涉税服务。大中型电商团队正加速以 API 自动化开票替代手工录票，实现确认收货自动蓝票、退单自动红冲与电子归档。',
     },
     {
-      guid: 'curated-unbilled-revenue-declaration',
-      title: '电商「未开票收入」漏报成税务自查高频触发点：私户收款与公私不分风险警示',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 稽查预警',
+      guid: 'curated-new-economy-tax-interpretation',
+      title: '平台涉税监管与新业态直播电商纳税解读：未开票收入与私户收款为何成高频核查重点',
+      url: 'https://jiangsu.chinatax.gov.cn/art/2026/11/19/art_8268_1803758.html',
+      source: '江苏省税务局 · 权威解读',
       published_at: iso(22),
       summary:
-        '不少中小电商误以为“消费者没要发票就不用报税”，长期仅按开票金额申报收入。近期多地税务预警案例显示，平台GMV、支付宝微信对公收款与申报表差异过大是触发核查的首要原因，规范未开票收入台账与对账报表势在必行。',
+        '随着平台涉税信息报送常态化，平台GMV、公私户回款与增值税申报表差异成为核查重点。专家提醒电商与直播机构规范未开票收入申报台账，杜绝通过空壳主体或个人账户隐匿货款。',
     },
     {
-      guid: 'curated-e-archive-compliance-2026',
-      title: '数电票XML版式文件归档要求明确：电商财务只存PDF不再合规，自动归档如何落地',
-      url: 'https://www.chinatax.gov.cn/',
-      source: '内置财税情报库 · 开票实务',
+      guid: 'curated-e-archive-xml-guide',
+      title: '数电票XML版式文件电子会计档案归档官方解读：电商财务只存PDF不再合规如何落地',
+      url: 'https://shanghai.chinatax.gov.cn/zcfw/zcjd/202411/t474124.html',
+      source: '上海市税务局 · 政策解读',
       published_at: iso(27),
       summary:
-        '依据电子会计档案管理规范，数电票报销入账归档须同步保存包含完整数字签名的 XML 源文件，仅保存 PDF 或 OFD 截图存在验真与审计隐患。采用支持自动拉取与归档 XML/PDF 双格式的开票工具，可一步满足税务留存要求。',
+        '官方政策解读明确，纳税人开具和取得数电票用于报销入账归档的，须依据电子会计档案管理要求同步保存含数字签名的 XML 源文件，仅存 PDF 截图存在验真与审计隐患。采用自动拉取归档 XML/PDF 双格式的开票SaaS可一步合规。',
     },
   ];
 }

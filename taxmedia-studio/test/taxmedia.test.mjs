@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { TaxMediaDB } from '../src/db/database.mjs';
-import { parseFeedXml } from '../src/services/rss.mjs';
+import { buildCuratedFallbackItems } from '../src/data/seeds.mjs';
+import { parseFeedXml, unwrapArticleUrl } from '../src/services/rss.mjs';
 import { scoreRadarItem } from '../src/services/scorer.mjs';
 import {
   formatWeComDailyMarkdown,
@@ -57,7 +58,7 @@ test('1. node:sqlite TaxMediaDB CRUD & WAL 初始化', () => {
     const savedItem = db.upsertRadarItem({
       guid: 'guid-test-01',
       title: '国家税务总局数电票授信额度调整通知',
-      url: 'https://www.chinatax.gov.cn/',
+      url: 'https://fgk.chinatax.gov.cn/zcfgk/c100012/c5236067/content.html',
       source: '单元测试',
       published_at: new Date().toISOString(),
       summary: '抖店与拼多多商家关注仅退款红冲和500万临界点',
@@ -78,12 +79,13 @@ test('1. node:sqlite TaxMediaDB CRUD & WAL 初始化', () => {
   }
 });
 
-test('2. RSS 2.0 与 Atom XML 零依赖解析', () => {
+test('2. RSS 2.0 / Atom 解析、Bing 重定向直达还原与保底官文链接唯一性', () => {
   const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
-  <rss version="2.0"><channel><title>财税快讯</title>
+  <rss version="2.0" xmlns:News="http://www.bing.com/news"><channel><title>财税快讯</title>
     <item>
       <title><![CDATA[国家税务总局发布数电票&amp;金税四期指引]]></title>
-      <link>https://example.com/a1</link>
+      <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;url=https%3A%2F%2Fwww.yicai.com%2Fnews%2F10203040.html&amp;mkt=zh-cn</link>
+      <News:Source>第一财经</News:Source>
       <description><![CDATA[<p>抖店与拼多多商家需关注<b>仅退款红冲</b>规则。</p>]]></description>
       <pubDate>Sun, 13 Dec 2026 08:00:00 GMT</pubDate>
     </item>
@@ -92,7 +94,23 @@ test('2. RSS 2.0 与 Atom XML 零依赖解析', () => {
   const rssItems = parseFeedXml(rssXml, '测试RSS');
   assert.equal(rssItems.length, 1);
   assert.equal(rssItems[0].title, '国家税务总局发布数电票&金税四期指引');
+  assert.equal(rssItems[0].url, 'https://www.yicai.com/news/10203040.html');
+  assert.match(rssItems[0].source, /第一财经/);
   assert.match(rssItems[0].summary, /仅退款红冲/);
+
+  assert.equal(
+    unwrapArticleUrl('https://www.bing.com/news/apiclick.aspx?url=https%3A%2F%2Ffgk.chinatax.gov.cn%2Fabc.html'),
+    'https://fgk.chinatax.gov.cn/abc.html'
+  );
+
+  // 校验保底官文库每条链接互不重复且不指向官网首页
+  const fallbacks = buildCuratedFallbackItems();
+  const urls = fallbacks.map((x) => x.url);
+  assert.equal(new Set(urls).size, fallbacks.length, '每条保底官文必须拥有独立专属链接');
+  for (const u of urls) {
+    assert.notEqual(u, 'https://www.chinatax.gov.cn/', '保底链接不得共用国税总局首页');
+    assert.match(u, /^https:\/\/.+\.(html|shtml)$/);
+  }
 
   const atomXml = `<?xml version="1.0" encoding="utf-8"?>
   <feed xmlns="http://www.w3.org/2005/Atom">

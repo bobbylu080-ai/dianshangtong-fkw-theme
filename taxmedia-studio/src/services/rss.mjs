@@ -68,6 +68,29 @@ function normalizePublishedDate(rawDate) {
   return parsed.toISOString();
 }
 
+/**
+ * 还原聚合新闻跳转链接为真实原文直达 URL（例如 Bing News RSS 的 apiclick.aspx?...&url=...）
+ */
+export function unwrapArticleUrl(rawUrl = '') {
+  const cleaned = decodeHtmlEntities(String(rawUrl || '')).trim();
+  if (!cleaned) return '';
+  try {
+    const parsed = new URL(cleaned);
+    if (
+      parsed.hostname.endsWith('bing.com') &&
+      parsed.pathname.toLowerCase().includes('/news/apiclick')
+    ) {
+      const target = parsed.searchParams.get('url');
+      if (target && /^https?:\/\//i.test(target)) {
+        return target.trim();
+      }
+    }
+    return cleaned;
+  } catch {
+    return cleaned;
+  }
+}
+
 export function makeGuid(url, title) {
   const seed = (url && url.trim()) || title.trim();
   return crypto.createHash('sha256').update(seed).digest('hex').slice(0, 24);
@@ -85,7 +108,9 @@ export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
   for (const m of rssMatches) {
     const block = m[1];
     const title = stripHtmlTags(extractTagContent(block, ['title']));
-    const url = extractAtomLink(block);
+    const rawUrl = extractAtomLink(block);
+    const url = unwrapArticleUrl(rawUrl);
+    const publisher = stripHtmlTags(extractTagContent(block, ['News:Source', 'source']));
     const rawSummary = extractTagContent(block, [
       'description',
       'content:encoded',
@@ -95,12 +120,12 @@ export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
     const pubRaw = extractTagContent(block, ['pubDate', 'dc:date', 'published', 'updated']);
     const guidRaw = stripHtmlTags(extractTagContent(block, ['guid']));
 
-    if (!title) continue;
+    if (!title || !url) continue;
     items.push({
-      guid: guidRaw ? makeGuid(guidRaw, title) : makeGuid(url, title),
+      guid: makeGuid(url || guidRaw, title),
       title,
-      url: url || 'https://www.chinatax.gov.cn/',
-      source: sourceName,
+      url,
+      source: publisher ? `${publisher}（实时新闻）` : sourceName,
       published_at: normalizePublishedDate(pubRaw),
       summary,
       is_fallback: false,
@@ -113,17 +138,17 @@ export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
     for (const m of atomMatches) {
       const block = m[1];
       const title = stripHtmlTags(extractTagContent(block, ['title']));
-      const url = extractAtomLink(block);
+      const url = unwrapArticleUrl(extractAtomLink(block));
       const rawSummary = extractTagContent(block, ['summary', 'content']);
       const summary = stripHtmlTags(rawSummary).slice(0, 360);
       const pubRaw = extractTagContent(block, ['updated', 'published']);
       const idRaw = stripHtmlTags(extractTagContent(block, ['id']));
 
-      if (!title) continue;
+      if (!title || !url) continue;
       items.push({
-        guid: idRaw ? makeGuid(idRaw, title) : makeGuid(url, title),
+        guid: makeGuid(url || idRaw, title),
         title,
-        url: url || 'https://www.chinatax.gov.cn/',
+        url,
         source: sourceName,
         published_at: normalizePublishedDate(pubRaw),
         summary,
@@ -138,15 +163,17 @@ export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
 /**
  * 抓取单个 RSS 源
  */
-export async function fetchSingleFeed(source, { timeoutMs = 9000 } = {}) {
+export async function fetchSingleFeed(source, { timeoutMs = 12000 } = {}) {
   try {
     const res = await fetch(source.url, {
       method: 'GET',
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (compatible; TaxMediaStudio/1.0; +https://github.com/bobbylu080-ai)',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
       },
+      redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
     });
 
@@ -183,7 +210,7 @@ export async function fetchSingleFeed(source, { timeoutMs = 9000 } = {}) {
  */
 export async function refreshRadarFeeds(
   db,
-  { offline = false, includeFallback = true, timeoutMs = 8000 } = {}
+  { offline = false, includeFallback = true, timeoutMs = 12000 } = {}
 ) {
   const sources = db.listRssSources().filter((s) => s.enabled);
   const fetchReport = [];
@@ -214,14 +241,26 @@ export async function refreshRadarFeeds(
     }
   }
 
+  // 按链接与归一化标题去重，防止多个聚合新闻源返回同一篇报道
+  const seenKeys = new Set();
+  const dedupedLive = [];
+  for (const item of collected) {
+    const normTitle = (item.title || '').replace(/\s+/g, '').toLowerCase();
+    const urlKey = (item.url || '').trim().toLowerCase();
+    if (!normTitle || seenKeys.has(normTitle) || seenKeys.has(urlKey)) continue;
+    seenKeys.add(normTitle);
+    if (urlKey) seenKeys.add(urlKey);
+    dedupedLive.push(item);
+  }
+
   // 对抓到的所有条目进行打分
-  const scoredLive = collected.map((item) => scoreRadarItem(item));
+  const scoredLive = dedupedLive.map((item) => scoreRadarItem(item));
   const highValueLiveCount = scoredLive.filter((x) => x.score >= 25).length;
 
   let fallbackUsed = false;
   const finalBatch = [...scoredLive];
 
-  // 若处于离线模式，或外部 RSS 未抓到足够高相关的财税条目，补充内置财税情报保底库
+  // 若处于离线模式，或外部 RSS 未抓到足够高相关的财税条目，补充权威官文保底库
   if (includeFallback && (offline || highValueLiveCount < 4)) {
     fallbackUsed = true;
     const curated = buildCuratedFallbackItems(new Date()).map((item) =>

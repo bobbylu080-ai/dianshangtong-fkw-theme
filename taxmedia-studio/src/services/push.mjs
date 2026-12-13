@@ -202,13 +202,15 @@ export function formatWeComDailyMarkdown(
     const scoreColor = item.score >= 55 ? 'warning' : 'info';
     const tags = (item.matched_keywords || []).slice(0, 5).join(' / ') || '财税合规';
     const cleanTitle = (item.title || '').replace(/[\r\n]+/g, ' ').trim();
-    const safeUrl = item.url || 'https://www.chinatax.gov.cn/';
-    const summarySnippet = (item.summary || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+    const safeUrl = item.url || 'https://fgk.chinatax.gov.cn/';
+    const sourceLabel = (item.source || '行业动态').replace(/[\r\n]+/g, ' ').trim();
+    const summarySnippet = (item.summary || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 110);
 
     return [
       `**${idx + 1}. [${cleanTitle}](${safeUrl})**`,
-      `> 相关性：<font color="${scoreColor}">${item.score}分</font>｜分类：\`${item.topic_category || '行业动态'}\`｜关键词：<font color="comment">${tags}</font>`,
-      summarySnippet ? `<font color="comment">摘要：${summarySnippet}${item.summary?.length > 120 ? '…' : ''}</font>` : '',
+      `> 相关性：<font color="${scoreColor}">${item.score}分</font>｜分类：\`${item.topic_category || '行业动态'}\`｜来源：<font color="comment">${sourceLabel}</font>`,
+      `<font color="comment">关键词：${tags}</font>`,
+      summarySnippet ? `<font color="comment">摘要：${summarySnippet}${item.summary?.length > 110 ? '…' : ''}</font>` : '',
       `<font color="info">${item.saas_angle || '【SaaS切入】结合数电票自动开具与合规降本视角产出内容。'}</font>`,
     ]
       .filter(Boolean)

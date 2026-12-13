@@ -56,6 +56,9 @@ async function main() {
       offline: args.offline,
       includeFallback: true,
     });
+    for (const s of refreshRes.sources || []) {
+      console.log(`[TaxMedia RSS] ${s.name}: ${s.status}`);
+    }
     console.log(
       `[TaxMedia Daily Push] 情报抓取完成: 实时条数=${refreshRes.fetchedLiveCount}, 高相关=${refreshRes.highValueLiveCount}, 保底补齐=${refreshRes.fallbackUsed}`
     );
@@ -63,6 +66,12 @@ async function main() {
     const items = db.listRadarItems({
       limit: args.top,
       minScore: args.minScore,
+    });
+
+    items.forEach((it, idx) => {
+      console.log(
+        `[TaxMedia Pick #${idx + 1}] (${it.is_fallback ? '官文保底' : '实时新闻'} | ${it.score}分) ${it.title} -> ${it.url}`
+      );
     });
 
     if (items.length === 0) {

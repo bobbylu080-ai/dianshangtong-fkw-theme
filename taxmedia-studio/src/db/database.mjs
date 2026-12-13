@@ -296,7 +296,7 @@ export class TaxMediaDB {
       .prepare(
         `SELECT * FROM radar_items
          WHERE ${where.join(' AND ')}
-         ORDER BY score DESC, published_at DESC
+         ORDER BY is_fallback ASC, score DESC, published_at DESC
          LIMIT ?`
       )
       .all(...params);
