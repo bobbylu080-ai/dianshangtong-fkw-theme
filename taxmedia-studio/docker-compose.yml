@@ -1,0 +1,29 @@
+services:
+  taxmedia-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taxmedia-studio
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3860}:3860"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=3860
+      - HOST=0.0.0.0
+      - TAXMEDIA_DB_PATH=/app/data/taxmedia.db
+      - BRAND_NAME=${BRAND_NAME:-电商通开票SaaS}
+      - WECOM_WEBHOOK=${WECOM_WEBHOOK:-}
+      - DINGTALK_WEBHOOK=${DINGTALK_WEBHOOK:-}
+      - DINGTALK_SECRET=${DINGTALK_SECRET:-}
+      - FEISHU_WEBHOOK=${FEISHU_WEBHOOK:-}
+      - FEISHU_SECRET=${FEISHU_SECRET:-}
+      - SERVERCHAN_KEY=${SERVERCHAN_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-local}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - DAILY_TOP_N=${DAILY_TOP_N:-8}
+      - MIN_SCORE=${MIN_SCORE:-20}
+    volumes:
+      - ./data:/app/data

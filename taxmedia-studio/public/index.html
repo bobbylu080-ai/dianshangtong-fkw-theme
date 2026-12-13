@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>财税媒工坊 · TaxMedia Studio — 电商财务开票 SaaS 多平台自媒体内容与热点推送工作台</title>
+  <meta name="description" content="面向中国大陆电商财务开票 SaaS 的零依赖多平台自媒体内容生产、每日财税热点雷达推送（企业微信4096字节安全分片）与中文4-gram洗稿重构工作台。" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand-mark">税媒</div>
+        <div>
+          <div class="brand-name">财税媒工坊</div>
+          <div class="brand-sub">TaxMedia Studio · 零依赖版</div>
+        </div>
+      </div>
+
+      <nav class="nav-group" aria-label="主导航">
+        <div class="nav-label">核心工作台</div>
+        <button class="nav-item active" data-view="radar" id="nav-radar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/><circle cx="12" cy="12" r="2"/></svg>
+          <span>热点雷达与企微推送</span>
+        </button>
+        <button class="nav-item" data-view="studio" id="nav-studio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>五平台图文卡片工坊</span>
+        </button>
+        <button class="nav-item" data-view="rewrite" id="nav-rewrite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+          <span>一键洗稿重构工作台</span>
+        </button>
+
+        <div class="nav-label" style="margin-top: 10px;">系统管理</div>
+        <button class="nav-item" data-view="settings" id="nav-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>模型、推送与RSS配置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="engine-status-row">
+          <span class="status-dot" id="sidebar-engine-dot"></span>
+          <span id="sidebar-engine-name">加载引擎状态…</span>
+        </div>
+        <div id="sidebar-engine-model">Node 22 + node:sqlite</div>
+        <div style="margin-top: 8px;">
+          <button class="btn btn-sm" style="width: 100%;" id="btn-goto-settings">切换大模型 / 配置企微</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title-wrap">
+          <h1 id="page-title">每日电商财税热点雷达 &amp; 企业微信推送</h1>
+          <p id="page-subtitle">自动抓取 RSS、按数电票/金税四期/仅退款红冲/500万临界点打分，并支持 4096 字节安全分片推送</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="badge badge-blue" id="topbar-brand-badge">品牌：电商通开票SaaS</span>
+          <button class="btn btn-soft btn-sm" id="btn-quick-studio">+ 快速新建五平台选题</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- ==================== 视图一：热点雷达 & 企微推送 ==================== -->
+        <section class="view-section active" id="view-radar">
+          <div class="metrics-strip">
+            <div class="metric-card">
+              <div class="metric-label">情报库热点总数</div>
+              <div class="metric-value" id="stat-radar-total">-</div>
+              <div class="metric-foot">SQLite WAL 本地持久化</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">高优先财税选题 (≥45分)</div>
+              <div class="metric-value" id="stat-radar-high">-</div>
+              <div class="metric-foot">数电票 / 仅退款 / 500万临界点</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">已产出五平台图文项目</div>
+              <div class="metric-value" id="stat-studio-total">-</div>
+              <div class="metric-foot">小红书 / 抖音 / 公众号 / 百家 / 搜狐</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">推送执行次数</div>
+              <div class="metric-value" id="stat-push-total">-</div>
+              <div class="metric-foot">企微 4096B 安全分片防 40058</div>
+            </div>
+          </div>
+
+          <div class="radar-grid">
+            <!-- 左：热点列表 -->
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">电商财税热点选题雷达</h2>
+                  <p class="panel-subtitle">勾选条目可自定义生成当日企业微信简报，或一键送入五平台工坊创作</p>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <button class="btn btn-primary btn-sm" id="btn-refresh-rss">立即抓取 RSS</button>
+                  <button class="btn btn-sm" id="btn-refresh-offline">刷新保底情报库</button>
+                </div>
+              </div>
+
+              <div class="filter-bar">
+                <input type="text" class="input" id="radar-search" placeholder="搜索关键词：数电票 / 仅退款 / 500万…" />
+                <select class="select" id="radar-category">
+                  <option value="全部">全部分类</option>
+                  <option value="政策风向">政策风向</option>
+                  <option value="开票实务">开票实务</option>
+                  <option value="稽查预警">稽查预警</option>
+                  <option value="平台新规">平台新规</option>
+                  <option value="一般动态">一般动态</option>
+                </select>
+                <select class="select" id="radar-min-score">
+                  <option value="0">不限评分</option>
+                  <option value="20" selected>≥ 20 分</option>
+                  <option value="45">≥ 45 分（精选）</option>
+                  <option value="65">≥ 65 分（高危预警）</option>
+                </select>
+              </div>
+
+              <div class="radar-list" id="radar-list">
+                <div style="padding: 24px; text-align: center; color: var(--muted);">正在加载财税热点雷达…</div>
+              </div>
+            </div>
+
+            <!-- 右：企业微信 4096B 分片预览 & 多渠道推送 -->
+            <div style="display: flex; flex-direction: column; gap: 18px;">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">企业微信每日推送 &amp; 4096B 安全分片</h2>
+                    <p class="panel-subtitle">严格按 UTF-8 字节边界切分，杜绝 errcode 40058</p>
+                  </div>
+                  <span class="badge badge-green" id="wecom-chunk-badge">1 片</span>
+                </div>
+
+                <div class="channel-checks" id="push-channels">
+                  <label class="channel-chip"><input type="checkbox" value="wecom" checked /> 企业微信群</label>
+                  <label class="channel-chip"><input type="checkbox" value="dingtalk" /> 钉钉（加签）</label>
+                  <label class="channel-chip"><input type="checkbox" value="feishu" /> 飞书</label>
+                  <label class="channel-chip"><input type="checkbox" value="serverchan" /> Server酱</label>
+                </div>
+
+                <div class="byte-meter">
+                  <div class="byte-meter-head">
+                    <span>当前分片 UTF-8 字节占用</span>
+                    <span id="wecom-byte-counter">0 / 4,096 B</span>
+                  </div>
+                  <div class="meter-bar">
+                    <div class="meter-fill ok" id="wecom-byte-fill" style="width: 0%;"></div>
+                  </div>
+                  <div style="font-size: 11.5px; color: var(--muted); margin-top: 6px;" id="wecom-byte-summary">
+                    总计 0 字节 · 已启用 UTF-8 字节级安全分片
+                  </div>
+                </div>
+
+                <div class="chunk-tabs" id="wecom-chunk-tabs"></div>
+                <div class="chunk-preview-box" id="wecom-preview-box">点击“刷新预览”查看企业微信专属 Markdown 高亮报文…</div>
+
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px;">
+                  <button class="btn btn-sm" id="btn-preview-push">刷新分片预览</button>
+                  <button class="btn btn-soft btn-sm" id="btn-copy-wecom">复制企微 Markdown</button>
+                  <button class="btn btn-sm" id="btn-push-dry">模拟推送 (Dry-Run)</button>
+                  <button class="btn btn-primary btn-sm" id="btn-push-live">立即推送到群</button>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h3 class="panel-title">最近推送日志</h3>
+                  <button class="btn btn-sm" id="btn-reload-logs">刷新</button>
+                </div>
+                <div style="overflow-x: auto;">
+                  <table class="simple-table">
+                    <thead>
+                      <tr>
+                        <th>渠道</th>
+                        <th>分片 / 字节</th>
+                        <th>状态</th>
+                        <th>时间</th>
+                      </tr>
+                    </thead>
+                    <tbody id="push-logs-tbody">
+                      <tr><td colspan="4" style="color: var(--muted); text-align: center;">暂无推送记录</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图二：五平台一键图文与卡片工坊 ==================== -->
+        <section class="view-section" id="view-studio">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">输入选题标题或框架思路，一键生成五平台差异化内容</h2>
+                <p class="panel-subtitle">同步输出小红书 3:4 卡片（ZIP 零依赖打包）、抖音 60 秒口播、公众号全内联 HTML + 900×383 头图、百家号 SEO 与搜狐号财经观察</p>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button class="btn btn-sm studio-preset" data-preset="refund">示例：仅退款红冲</button>
+                <button class="btn btn-sm studio-preset" data-preset="500w">示例：500万临界点</button>
+                <button class="btn btn-sm studio-preset" data-preset="batch">示例：大促数电票批开</button>
+              </div>
+            </div>
+
+            <div class="studio-form-grid">
+              <div class="field">
+                <label class="field-label" for="studio-title">
+                  <span>选题标题 / 核心主题 *</span>
+                  <span class="field-hint">自动为小红书精简至 ≤20 字</span>
+                </label>
+                <input type="text" class="input" id="studio-title" value="抖店拼多多仅退款已开蓝字数电票怎么红冲？财务防多缴税实操" placeholder="例如：小规模电商逼近500万临界点如何合规应对？" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="studio-brand">
+                  <span>软植入开票 SaaS 品牌名</span>
+                  <span class="field-hint">同步出现在卡片与正文中</span>
+                </label>
+                <input type="text" class="input" id="studio-brand" value="电商通开票SaaS" />
+              </div>
+            </div>
+
+            <div class="field" style="margin-top: 12px;">
+              <label class="field-label" for="studio-outline">
+                <span>框架思路 / 要点提纲（可选，每行一条要点）</span>
+                <span class="field-hint">可从热点雷达或洗稿重构工作台一键导入</span>
+              </label>
+              <textarea class="textarea" id="studio-outline" rows="3" placeholder="1. 为什么仅退款不红冲会导致多缴增值税？&#10;2. 个人抬头与企业抬头数电票跨月红冲区别&#10;3. 如何用开票SaaS自动联动售后退款完成批量红冲">1. 买家仅退款后财务不知情，已开蓝票漏红冲导致白白多缴税
+2. 数电票取消传统作废功能，无论当月跨月均需走红字信息确认单流程
+3. 借助多平台聚合开票SaaS实时监听退单状态，一键批量红冲并归档XML</textarea>
+            </div>
+
+            <div class="studio-meta-row">
+              <div class="field">
+                <label class="field-label" for="studio-audience">目标受众</label>
+                <select class="select" id="studio-audience">
+                  <option value="电商老板与财务主管">电商老板与财务主管</option>
+                  <option value="抖店/拼多多一线财务会计">抖店/拼多多一线财务会计</option>
+                  <option value="电商代账机构与财税顾问">电商代账机构与财税顾问</option>
+                  <option value="多店铺电商运营负责人">多店铺电商运营负责人</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="studio-tone">内容语调</label>
+                <select class="select" id="studio-tone">
+                  <option value="专业实战">专业实战（高信任度）</option>
+                  <option value="犀利避坑">犀利避坑（高点击率）</option>
+                  <option value="大白话科普">大白话科普（高收藏率）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="studio-wechat-theme">公众号内联排版主题</label>
+                <select class="select" id="studio-wechat-theme">
+                  <option value="blue">财税智库蓝</option>
+                  <option value="crimson">政策研报红</option>
+                  <option value="ink">极简商务墨</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 16px; flex-wrap: wrap; gap: 10px;">
+              <div style="font-size: 12.5px; color: var(--muted);" id="studio-engine-hint">
+                无需 API Key 即可运行内置财税引擎；配置 DeepSeek/通义千问等后自动升级为大模型生成。
+              </div>
+              <button class="btn btn-primary" id="btn-generate-studio">一键生成五平台图文与卡片</button>
+            </div>
+          </div>
+
+          <!-- 生成结果展示面板 -->
+          <div class="panel" id="studio-result-panel">
+            <!-- 违禁词 / AI 味体检条 -->
+            <div class="compliance-bar">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong>大陆平台违禁词 / AI 味体检：</strong>
+                <span class="badge badge-green" id="audit-score-badge">合规分 --</span>
+                <span class="badge badge-blue" id="audit-ai-badge">AI味指数 --</span>
+                <span style="font-size: 12.5px; color: var(--muted);" id="audit-verdict-text">生成内容后自动体检当前平台文案</span>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-sm" id="btn-run-audit">重新体检当前文案</button>
+                <button class="btn btn-success btn-sm" id="btn-clean-current">一键清理违禁词 &amp; AI味</button>
+              </div>
+            </div>
+            <div class="issue-list hidden" id="audit-issue-list"></div>
+
+            <!-- 五平台 Tab -->
+            <div class="platform-tabs" role="tablist">
+              <button class="platform-tab active" data-platform="xiaohongshu" id="tab-xhs">📕 小红书（3:4卡片+ZIP）</button>
+              <button class="platform-tab" data-platform="douyin" id="tab-douyin">🎬 抖音（图文/60秒口播）</button>
+              <button class="platform-tab" data-platform="wechat" id="tab-wechat">💬 微信公众号（免丢排版+头图）</button>
+              <button class="platform-tab" data-platform="baijiahao" id="tab-bjh">🔎 百家号（百度SEO+合规）</button>
+              <button class="platform-tab" data-platform="sohu" id="tab-sohu">📰 搜狐号（财经观察）</button>
+            </div>
+
+            <!-- 1. 小红书 -->
+            <div class="platform-pane" id="pane-xiaohongshu">
+              <div class="studio-split">
+                <div class="form-stack">
+                  <div class="field">
+                    <label class="field-label" for="xhs-title-input">
+                      <span>小红书标题（严格 ≤20 字）</span>
+                      <span class="badge badge-green" id="xhs-title-counter">0 / 20 字</span>
+                    </label>
+                    <input type="text" class="input" id="xhs-title-input" maxlength="26" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="xhs-body-input">
+                      <span>小红书正文</span>
+                      <button class="btn btn-sm" id="btn-copy-xhs">复制标题+正文+标签</button>
+                    </label>
+                    <textarea class="textarea" id="xhs-body-input" rows="12"></textarea>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">推荐话题标签</label>
+                    <div class="kw-list" id="xhs-tags-box"></div>
+                  </div>
+                </div>
+
+                <!-- 右侧：1080×1440 Canvas 实时渲染 + 零依赖 ZIP 导出 -->
+                <div class="canvas-stage">
+                  <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                    <strong style="font-size: 13px;">1080×1440 (3:4) 卡片工坊</strong>
+                    <select class="select" id="xhs-card-theme" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
+                      <option value="editorial_blue">商务财税蓝</option>
+                      <option value="paper_gold">财报米纸金</option>
+                      <option value="crimson_alert">避坑警示红</option>
+                      <option value="slate_pro">深墨专业版</option>
+                    </select>
+                  </div>
+
+                  <canvas id="xhs-canvas" class="xhs-canvas-preview" width="1080" height="1440"></canvas>
+
+                  <div class="card-thumb-nav" id="xhs-card-nav"></div>
+
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: 100%;">
+                    <button class="btn btn-sm" id="btn-download-xhs-png">下载当前卡片 PNG</button>
+                    <button class="btn btn-primary btn-sm" id="btn-export-xhs-zip">一键打包全套卡片 + 文案 (.zip)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. 抖音 -->
+            <div class="platform-pane hidden" id="pane-douyin">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <button class="btn btn-soft btn-sm" id="btn-dy-mode-script">60秒口播分镜脚本</button>
+                  <button class="btn btn-sm" id="btn-dy-mode-carousel">抖音图文轮播文案</button>
+                  <span class="badge badge-blue" id="dy-duration-badge">预计 -- 秒 · -- 字</span>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-copy-douyin">复制当前抖音文案</button>
+              </div>
+
+              <div id="dy-script-view">
+                <div style="overflow-x: auto; margin-bottom: 14px;">
+                  <table class="script-table">
+                    <thead>
+                      <tr>
+                        <th style="width: 10%;">时间轴</th>
+                        <th style="width: 14%;">节奏角色</th>
+                        <th style="width: 42%;">口播逐字稿</th>
+                        <th style="width: 17%;">屏幕大字幕</th>
+                        <th style="width: 17%;">镜头 / B-Roll</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dy-segments-tbody"></tbody>
+                  </table>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="dy-full-script">提词器纯文本口播稿（可编辑并体检）</label>
+                  <textarea class="textarea" id="dy-full-script" rows="6"></textarea>
+                </div>
+              </div>
+
+              <div id="dy-carousel-view" class="hidden">
+                <div id="dy-carousel-list" class="radar-list"></div>
+              </div>
+
+              <div style="margin-top: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: var(--muted);">
+                <span id="dy-bgm-tip">BGM 建议：--</span>
+                <div class="kw-list" id="dy-tags-box"></div>
+              </div>
+            </div>
+
+            <!-- 3. 微信公众号 -->
+            <div class="platform-pane hidden" id="pane-wechat">
+              <div class="studio-split">
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                      <strong style="font-size: 13.5px;">全内联 style 富文本预览</strong>
+                      <select class="select" id="wechat-live-theme" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
+                        <option value="blue">财税智库蓝</option>
+                        <option value="crimson">政策研报红</option>
+                        <option value="ink">极简商务墨</option>
+                      </select>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                      <button class="btn btn-primary btn-sm" id="btn-copy-wechat-rich">一键复制富文本（粘贴免丢排版）</button>
+                      <button class="btn btn-sm" id="btn-copy-wechat-html">复制内联 HTML</button>
+                    </div>
+                  </div>
+                  <div class="field" style="margin-bottom: 10px;">
+                    <input type="text" class="input" id="wechat-title-input" placeholder="公众号标题" />
+                  </div>
+                  <div class="wechat-render-box" id="wechat-html-preview"></div>
+                </div>
+
+                <!-- 900×383 头图 Canvas 工坊 -->
+                <div class="canvas-stage">
+                  <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <strong style="font-size: 13px;">900×383 (2.35:1) 公众号头图封面</strong>
+                    <button class="btn btn-primary btn-sm" id="btn-export-wechat-cover">导出 900×383 头图 PNG</button>
+                  </div>
+                  <canvas id="wechat-cover-canvas" class="wechat-cover-preview" width="900" height="383"></canvas>
+                  <div class="form-stack" style="width: 100%;">
+                    <div class="field">
+                      <label class="field-label" for="wechat-cover-headline">头图主标题（实时重绘）</label>
+                      <input type="text" class="input" id="wechat-cover-headline" />
+                    </div>
+                    <div class="field">
+                      <label class="field-label" for="wechat-cover-subline">头图副标题</label>
+                      <input type="text" class="input" id="wechat-cover-subline" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. 百家号 -->
+            <div class="platform-pane hidden" id="pane-baijiahao">
+              <div class="form-stack">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <strong>百度 SEO 优化与平台合规清理</strong>
+                    <span class="badge badge-green" id="bjh-compliance-badge">已自动合规清理</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm" id="btn-copy-bjh">复制百家号全文</button>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="bjh-title-input">SEO 推荐主标题</label>
+                  <input type="text" class="input" id="bjh-title-input" />
+                </div>
+
+                <div class="field">
+                  <label class="field-label">备选高检索标题（点击替换）</label>
+                  <div class="kw-list" id="bjh-alt-titles"></div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label">百度 SEO 长尾关键词矩阵</label>
+                  <div class="kw-list" id="bjh-seo-keywords"></div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="bjh-meta-input">搜索结果摘要（Meta Description）</label>
+                  <input type="text" class="input" id="bjh-meta-input" />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="bjh-body-input">百家号结构化正文（已清除外链与站外导流词）</label>
+                  <textarea class="textarea" id="bjh-body-input" rows="13"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. 搜狐号 -->
+            <div class="platform-pane hidden" id="pane-sohu">
+              <div class="form-stack">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                  <strong>搜狐号 · 财经观察评论稿</strong>
+                  <button class="btn btn-primary btn-sm" id="btn-copy-sohu">复制搜狐号全文</button>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="sohu-title-input">财经观察标题</label>
+                  <input type="text" class="input" id="sohu-title-input" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="sohu-lead-input">核心导语 / 行业研判</label>
+                  <textarea class="textarea" id="sohu-lead-input" rows="3" style="min-height: 76px;"></textarea>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="sohu-body-input">观察正文</label>
+                  <textarea class="textarea" id="sohu-body-input" rows="13"></textarea>
+                </div>
+                <div class="kw-list" id="sohu-tags-box"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 历史项目 -->
+          <div class="panel">
+            <div class="panel-header">
+              <h3 class="panel-title">历史五平台创作档案</h3>
+              <button class="btn btn-sm" id="btn-reload-projects">刷新列表</button>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="simple-table">
+                <thead>
+                  <tr>
+                    <th>选题标题</th>
+                    <th>生成引擎</th>
+                    <th>创建时间</th>
+                    <th style="width: 150px;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="studio-projects-tbody">
+                  <tr><td colspan="4" style="color: var(--muted); text-align: center;">暂无历史档案</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图三：一键洗稿重构工作台 ==================== -->
+        <section class="view-section" id="view-rewrite">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">一键洗稿重构 &amp; 中文 4-gram 原创度校验</h2>
+                <p class="panel-subtitle">支持输入 URL 自动抓取正文或直接粘贴原文，4 种重构模式输出高原创稿件，并支持一键转五平台图文</p>
+              </div>
+              <button class="btn btn-sm" id="btn-fill-rewrite-sample">填入电商财税示例原文</button>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+              <input type="url" class="input" id="rewrite-url-input" style="flex: 1; min-width: 260px;" placeholder="粘贴公众号 / 行业资讯文章 URL（http:// 或 https://）…" />
+              <button class="btn" id="btn-fetch-url">抓取网页正文</button>
+            </div>
+
+            <div class="mode-selector" id="rewrite-mode-selector">
+              <button class="mode-card active" data-mode="deep_original">
+                <div class="mode-card-title">深度原创重构</div>
+                <div class="mode-card-desc">打散段落逻辑与句式，彻底重组表达，追求 85%+ 原创度</div>
+              </button>
+              <button class="mode-card" data-mode="de_ai">
+                <div class="mode-card-title">去 AI 味（真人财税口吻）</div>
+                <div class="mode-card-desc">清除大模型套话，改写为资深电商财务大白话实战风格</div>
+              </button>
+              <button class="mode-card" data-mode="viral_structure">
+                <div class="mode-card-title">爆款骨架仿写</div>
+                <div class="mode-card-desc">提炼强钩子与清单节奏骨架，填入全新电商开票实战案例</div>
+              </button>
+              <button class="mode-card" data-mode="saas_pivot">
+                <div class="mode-card-title">转向开票 SaaS 视角</div>
+                <div class="mode-card-desc">把泛财税资讯自然转化为数电票批开、红冲与预警 SaaS 方案</div>
+              </button>
+            </div>
+
+            <div class="rewrite-dual">
+              <div class="field">
+                <label class="field-label" for="rewrite-original">
+                  <span>参考原文</span>
+                  <span class="field-hint" id="rewrite-orig-len">0 字</span>
+                </label>
+                <input type="text" class="input" id="rewrite-source-title" placeholder="原文标题（可选）" style="margin-bottom: 8px;" />
+                <textarea class="textarea" id="rewrite-original" rows="13" placeholder="请粘贴需要洗稿重构的原始文章内容，或通过上方 URL 抓取…"></textarea>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="rewrite-output">
+                  <span>重构输出稿（支持直接手动微调）</span>
+                  <span class="field-hint" id="rewrite-out-len">0 字</span>
+                </label>
+                <input type="text" class="input" id="rewrite-suggested-title" placeholder="重构建议标题" style="margin-bottom: 8px;" />
+                <textarea class="textarea" id="rewrite-output" rows="13" placeholder="点击下方“开始洗稿重构”后在此生成…"></textarea>
+              </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-primary" id="btn-run-rewrite">开始洗稿重构</button>
+                <button class="btn" id="btn-recalc-ngram">重新计算 4-gram 原创度</button>
+                <button class="btn btn-sm" id="btn-clean-rewrite">一键去违禁词 / AI味</button>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-sm" id="btn-copy-rewrite">复制重构稿</button>
+                <button class="btn btn-success" id="btn-send-to-studio">一键转 5 平台图文工坊 →</button>
+              </div>
+            </div>
+
+            <!-- 4-gram 原创度分析仪表盘 -->
+            <div class="ngram-banner">
+              <div class="ngram-box">
+                <div class="metric-label">中文 4-gram 原创度</div>
+                <div class="val" style="color: var(--success);" id="ngram-originality">--%</div>
+              </div>
+              <div class="ngram-box">
+                <div class="metric-label">4-gram 重合率</div>
+                <div class="val" style="color: var(--warning);" id="ngram-overlap">--%</div>
+              </div>
+              <div class="ngram-box">
+                <div class="metric-label">Jaccard 相似度</div>
+                <div class="val" id="ngram-jaccard">--%</div>
+              </div>
+              <div class="ngram-box">
+                <div class="metric-label">原创度评级</div>
+                <div style="font-size: 13px; font-weight: 700; margin-top: 6px;" id="ngram-grade">等待校验</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">
+                <span>4-gram 重合片段高亮定位（黄色标出与原文连续重合部分）</span>
+                <span class="field-hint" id="ngram-phrases-summary">暂无重合短语</span>
+              </label>
+              <div class="highlight-preview" id="rewrite-highlight-box">执行洗稿重构或点击“重新计算 4-gram”后，在此直观高亮重合片段…</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图四：模型、推送与 RSS 配置 ==================== -->
+        <section class="view-section" id="view-settings">
+          <div class="settings-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">大模型接口与品牌配置</h2>
+                  <p class="panel-subtitle">预置大陆主流大模型接口；不填 Key 时默认使用内置本地财税引擎</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="field">
+                  <label class="field-label" for="set-brand-name">默认 SaaS 品牌名称</label>
+                  <input type="text" class="input" id="set-brand-name" placeholder="例如：电商通开票SaaS" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-llm-provider">内容生成引擎</label>
+                  <select class="select" id="set-llm-provider"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-llm-base-url">API Base URL</label>
+                  <input type="text" class="input" id="set-llm-base-url" placeholder="例如：https://api.deepseek.com/v1" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-llm-model">模型名称 (Model)</label>
+                  <input type="text" class="input" id="set-llm-model" placeholder="例如：deepseek-chat / qwen-plus / glm-4-plus" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-llm-key">
+                    <span>API Key</span>
+                    <span class="field-hint" id="hint-llm-key">留空不修改已存密钥</span>
+                  </label>
+                  <input type="password" class="input" id="set-llm-key" placeholder="sk-...（不填则自动使用内置本地引擎）" autocomplete="off" />
+                </div>
+                <div>
+                  <button class="btn btn-primary" id="btn-save-settings-llm">保存模型与品牌配置</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">多渠道机器人 Webhook 配置</h2>
+                  <p class="panel-subtitle">兼容企业微信（主推）、钉钉加签、飞书与 Server酱</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="field">
+                  <label class="field-label" for="set-wecom-webhook">
+                    <span>企业微信群机器人 Webhook</span>
+                    <span class="badge badge-gray" id="status-wecom">未配置</span>
+                  </label>
+                  <input type="text" class="input" id="set-wecom-webhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-dingtalk-webhook">
+                    <span>钉钉群机器人 Webhook</span>
+                    <span class="badge badge-gray" id="status-dingtalk">未配置</span>
+                  </label>
+                  <input type="text" class="input" id="set-dingtalk-webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-dingtalk-secret">钉钉加签密钥 (SEC...)</label>
+                  <input type="password" class="input" id="set-dingtalk-secret" placeholder="SEC..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-feishu-webhook">
+                    <span>飞书群机器人 Webhook</span>
+                    <span class="badge badge-gray" id="status-feishu">未配置</span>
+                  </label>
+                  <input type="text" class="input" id="set-feishu-webhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-feishu-secret">飞书签名校验密钥（可选）</label>
+                  <input type="password" class="input" id="set-feishu-secret" placeholder="可选" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-serverchan-key">
+                    <span>Server酱 SendKey</span>
+                    <span class="badge badge-gray" id="status-serverchan">未配置</span>
+                  </label>
+                  <input type="password" class="input" id="set-serverchan-key" placeholder="SCT..." autocomplete="off" />
+                </div>
+                <div>
+                  <button class="btn btn-primary" id="btn-save-settings-push">保存推送渠道配置</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top: 18px;">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">RSS 财税与电商订阅源管理</h3>
+                <p class="panel-subtitle">支持任意标准 RSS 2.0 / Atom 订阅链接，每日抓取并按电商开票 SaaS 相关性打分</p>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+              <input type="text" class="input" id="new-rss-name" style="max-width: 220px;" placeholder="源名称，如：亿邦动力电商" />
+              <input type="url" class="input" id="new-rss-url" style="flex: 1; min-width: 260px;" placeholder="https://..." />
+              <input type="text" class="input" id="new-rss-cat" style="max-width: 140px;" value="电商行业" placeholder="分类" />
+              <button class="btn btn-primary" id="btn-add-rss">新增订阅源</button>
+            </div>
+
+            <div style="overflow-x: auto;">
+              <table class="simple-table">
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>RSS / Atom 链接</th>
+                    <th>分类</th>
+                    <th>最近状态</th>
+                    <th>启用</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="rss-sources-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
