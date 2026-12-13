@@ -8,6 +8,7 @@ export const KEYWORD_RULES = [
   { word: '国家税务总局', weight: 26, group: 'policy' },
   { word: '税务总局', weight: 22, group: 'policy' },
   { word: '数电票', weight: 28, group: 'etax' },
+  { word: '数电发票', weight: 28, group: 'etax' },
   { word: '全电发票', weight: 26, group: 'etax' },
   { word: '全面数字化电子发票', weight: 26, group: 'etax' },
   { word: '金税四期', weight: 28, group: 'policy' },
@@ -17,6 +18,7 @@ export const KEYWORD_RULES = [
   { word: '发票额度', weight: 22, group: 'etax' },
   { word: '税务稽查', weight: 22, group: 'risk' },
   { word: '涉税信息', weight: 22, group: 'policy' },
+  { word: '互联网平台企业', weight: 20, group: 'ecommerce' },
 
   // 电商平台核心阵地
   { word: '抖店', weight: 22, group: 'ecommerce' },
