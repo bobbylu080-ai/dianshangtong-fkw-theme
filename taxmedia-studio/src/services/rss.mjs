@@ -3,7 +3,13 @@ import { buildCuratedFallbackItems } from '../data/seeds.mjs';
 import { scoreRadarItem } from './scorer.mjs';
 
 /**
- * 零依赖纯 Node.js RSS 2.0 / Atom 解析与聚合抓取服务
+ * 零依赖纯 Node.js 多协议财税新闻聚合抓取服务
+ * 支持：
+ * 1. 新浪财经/科技滚动新闻公开 JSON API (feed.mix.sina.com.cn)
+ * 2. 东方财富 7×24 快讯公开 JSON API (np-weblist.eastmoney.com)
+ * 3. 华尔街见闻 7×24 快讯公开 JSON API (api-one-wscn.awtmt.com)
+ * 4. 国家税务总局 / 省市税务局官网政策与热点问答静态 HTML 列表直抓 (*.chinatax.gov.cn)
+ * 5. 标准 RSS 2.0 / Atom XML（含 Bing 聚合链接还原）
  */
 
 export function decodeHtmlEntities(str = '') {
@@ -61,7 +67,25 @@ function extractAtomLink(block) {
 
 function normalizePublishedDate(rawDate) {
   if (!rawDate) return new Date().toISOString();
-  const parsed = new Date(stripHtmlTags(rawDate));
+  if (typeof rawDate === 'number') {
+    const ms = rawDate < 1e12 ? rawDate * 1000 : rawDate;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+  const str = stripHtmlTags(String(rawDate)).trim();
+  // 处理 "2026-12-13 18:30:00"（北京时间）或 "2026-12-13"
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return new Date(`${str}T09:00:00+08:00`).toISOString();
+  }
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    const normalized = str.replace(/\s+/, 'T') + (str.length === 16 ? ':00' : '') + '+08:00';
+    const d = new Date(normalized);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  if (/^\d{10}$/.test(str)) {
+    return new Date(Number(str) * 1000).toISOString();
+  }
+  const parsed = new Date(str);
   if (Number.isNaN(parsed.getTime())) {
     return new Date().toISOString();
   }
@@ -97,7 +121,150 @@ export function makeGuid(url, title) {
 }
 
 /**
- * 解析 RSS 2.0 或 Atom XML 字符串为标准化条目列表
+ * 适配器 1：解析新浪财经/科技滚动新闻 JSON (feed.mix.sina.com.cn/api/roll/get)
+ */
+export function parseSinaRollJson(payload, sourceName = '新浪财经') {
+  const list = payload?.result?.data;
+  if (!Array.isArray(list)) return [];
+  const items = [];
+  for (const row of list) {
+    const title = stripHtmlTags(row.title || row.stitle || '');
+    const url = String(row.url || row.wapurl || '').trim();
+    if (!title || !/^https?:\/\//i.test(url)) continue;
+    const media = stripHtmlTags(row.media_name || row.author || '');
+    const summary = stripHtmlTags(row.intro || row.summary || title).slice(0, 360);
+    items.push({
+      guid: makeGuid(url, title),
+      title,
+      url,
+      source: media ? `${media}（新浪财经）` : sourceName,
+      published_at: normalizePublishedDate(row.ctime || row.intime),
+      summary,
+      is_fallback: false,
+    });
+  }
+  return items;
+}
+
+/**
+ * 适配器 2：解析东方财富 7×24 快讯 JSON (np-weblist.eastmoney.com/comm/web/getFastNewsList)
+ */
+export function parseEastmoneyFastJson(payload, sourceName = '东方财富快讯') {
+  const list = payload?.data?.fastNewsList;
+  if (!Array.isArray(list)) return [];
+  const items = [];
+  for (const row of list) {
+    const title = stripHtmlTags(row.title || '');
+    const summary = stripHtmlTags(row.summary || title).slice(0, 360);
+    const displayTitle = title || summary.slice(0, 48);
+    const code = String(row.code || '').trim();
+    const rawUrl = String(row.url || row.artUrl || '').trim();
+    const url = /^https?:\/\//i.test(rawUrl)
+      ? rawUrl
+      : code
+      ? `https://finance.eastmoney.com/a/${code}.html`
+      : '';
+    if (!displayTitle || !url) continue;
+    items.push({
+      guid: makeGuid(url, displayTitle),
+      title: displayTitle,
+      url,
+      source: sourceName,
+      published_at: normalizePublishedDate(row.showTime),
+      summary,
+      is_fallback: false,
+    });
+  }
+  return items;
+}
+
+/**
+ * 适配器 3：解析华尔街见闻 7×24 快讯 JSON (api-one-wscn.awtmt.com/apiv1/content/lives)
+ */
+export function parseWscnLivesJson(payload, sourceName = '华尔街见闻') {
+  const list = payload?.data?.items;
+  if (!Array.isArray(list)) return [];
+  const items = [];
+  for (const row of list) {
+    const rawContent = stripHtmlTags(row.content_text || row.content || '');
+    let title = stripHtmlTags(row.title || '');
+    if (!title && rawContent) {
+      const bracket = rawContent.match(/^【([^】]{4,60})】/);
+      title = bracket ? bracket[1] : rawContent.slice(0, 56);
+    }
+    const rawUri = String(row.uri || '').trim();
+    const url = /^https?:\/\//i.test(rawUri)
+      ? rawUri
+      : row.id
+      ? `https://wallstreetcn.com/livenews/${row.id}`
+      : '';
+    if (!title || !url) continue;
+    items.push({
+      guid: makeGuid(url, title),
+      title,
+      url,
+      source: sourceName,
+      published_at: normalizePublishedDate(row.display_time),
+      summary: rawContent.slice(0, 360),
+      is_fallback: false,
+    });
+  }
+  return items;
+}
+
+/**
+ * 适配器 4：解析国家税务总局 / 省市税务局官网政策与热点问答静态 HTML 列表页 (*.chinatax.gov.cn)
+ */
+export function parseChinataxHtmlList(htmlText = '', baseUrl = '', sourceName = '税务局官网') {
+  const html = String(htmlText || '');
+  const items = [];
+  const seen = new Set();
+
+  // 匹配列表页中带文章链接的 <a> 标签，并在前后窗口捕捉发布日期 YYYY-MM-DD
+  const linkRegex = /<a\b[^>]*href=["']([^"'#]+?\.(?:s?html))["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = linkRegex.exec(html)) !== null) {
+    const rawHref = decodeHtmlEntities(match[1]).trim();
+    const title = stripHtmlTags(match[2]);
+    if (!title || title.length < 8) continue;
+    // 跳过导航、翻页与索引页链接
+    if (/index\.s?html$|list(_\d+)?\.s?html$/i.test(rawHref)) continue;
+    if (/^(首页|上一页|下一页|尾页|更多|网站地图|关于我们)$/.test(title)) continue;
+
+    let absUrl = '';
+    try {
+      absUrl = new URL(rawHref, baseUrl).toString();
+    } catch {
+      continue;
+    }
+    if (!/^https?:\/\//i.test(absUrl) || seen.has(absUrl)) continue;
+    seen.add(absUrl);
+
+    // 在链接附近 260 字符上下文里提取日期
+    const ctxStart = Math.max(0, match.index - 80);
+    const ctxEnd = Math.min(html.length, match.index + match[0].length + 220);
+    const snippet = html.slice(ctxStart, ctxEnd);
+    const dateMatch = snippet.match(/(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/);
+    const dateStr = dateMatch ? dateMatch[1].replace(/[/.]/g, '-') : '';
+
+    items.push({
+      guid: makeGuid(absUrl, title),
+      title,
+      url: absUrl,
+      source: sourceName,
+      published_at: normalizePublishedDate(dateStr),
+      summary: `${sourceName}最新发布：${title}（点击直达官方政策原文）`,
+      is_fallback: false,
+    });
+
+    if (items.length >= 25) break;
+  }
+
+  return items;
+}
+
+/**
+ * 适配器 5：解析标准 RSS 2.0 或 Atom XML 字符串为标准化条目列表
  */
 export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
   const xml = String(xmlText || '');
@@ -161,18 +328,33 @@ export function parseFeedXml(xmlText = '', sourceName = 'RSS订阅源') {
 }
 
 /**
- * 抓取单个 RSS 源
+ * 抓取单个订阅源（自动识别 JSON API / 税务局官文 HTML / 标准 RSS XML）
  */
 export async function fetchSingleFeed(source, { timeoutMs = 12000 } = {}) {
+  let reqUrl = String(source.url || '').trim();
+  const headers = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    Accept: 'application/json, application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+  };
+
+  if (reqUrl.includes('eastmoney.com')) {
+    headers.Referer = 'https://kuaixun.eastmoney.com/';
+    if (!reqUrl.includes('req_trace=')) {
+      const sep = reqUrl.includes('?') ? '&' : '?';
+      reqUrl = `${reqUrl}${sep}req_trace=${crypto.randomUUID()}`;
+    }
+  } else if (reqUrl.includes('sina.com.cn')) {
+    headers.Referer = 'https://finance.sina.com.cn/';
+  } else if (reqUrl.includes('awtmt.com')) {
+    headers.Referer = 'https://wallstreetcn.com/';
+  }
+
   try {
-    const res = await fetch(source.url, {
+    const res = await fetch(reqUrl, {
       method: 'GET',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-      },
+      headers,
       redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -186,8 +368,38 @@ export async function fetchSingleFeed(source, { timeoutMs = 12000 } = {}) {
       };
     }
 
-    const xml = await res.text();
-    const items = parseFeedXml(xml, source.name);
+    const bodyText = await res.text();
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    let items = [];
+
+    if (
+      contentType.includes('application/json') ||
+      reqUrl.includes('feed.mix.sina.com.cn') ||
+      reqUrl.includes('np-weblist.eastmoney.com') ||
+      reqUrl.includes('api-one-wscn.awtmt.com')
+    ) {
+      try {
+        const json = JSON.parse(bodyText);
+        if (json?.result?.data) {
+          items = parseSinaRollJson(json, source.name);
+        } else if (json?.data?.fastNewsList) {
+          items = parseEastmoneyFastJson(json, source.name);
+        } else if (json?.data?.items) {
+          items = parseWscnLivesJson(json, source.name);
+        }
+      } catch {
+        // fallback to XML/HTML below
+      }
+    }
+
+    if (items.length === 0 && reqUrl.includes('chinatax.gov.cn') && !bodyText.trimStart().startsWith('<?xml')) {
+      items = parseChinataxHtmlList(bodyText, reqUrl, source.name);
+    }
+
+    if (items.length === 0) {
+      items = parseFeedXml(bodyText, source.name);
+    }
+
     return {
       ok: true,
       source: source.name,
@@ -205,8 +417,8 @@ export async function fetchSingleFeed(source, { timeoutMs = 12000 } = {}) {
 }
 
 /**
- * 聚合抓取全部启用的 RSS 源，完成财税相关性打分并写入 SQLite
- * 当启用 includeFallback 或外网高相关条目不足时，自动补充内置电商财税热点情报库以保证业务连续性
+ * 聚合抓取全部启用的情报源，完成财税相关性打分并写入 SQLite
+ * 优先推送当日实时财经/税务新闻；仅在离线模式或实时高相关条目不足 4 条时补充权威官文保底库
  */
 export async function refreshRadarFeeds(
   db,
@@ -241,7 +453,7 @@ export async function refreshRadarFeeds(
     }
   }
 
-  // 按链接与归一化标题去重，防止多个聚合新闻源返回同一篇报道
+  // 按链接与归一化标题去重，防止多个实时快讯源返回同一条新闻
   const seenKeys = new Set();
   const dedupedLive = [];
   for (const item of collected) {
@@ -253,14 +465,17 @@ export async function refreshRadarFeeds(
     dedupedLive.push(item);
   }
 
-  // 对抓到的所有条目进行打分
-  const scoredLive = dedupedLive.map((item) => scoreRadarItem(item));
-  const highValueLiveCount = scoredLive.filter((x) => x.score >= 25).length;
+  // 对所有实时条目打分，过滤完全无关的普通行情噪声，仅保留财税/电商/政策/宏观相关条目入库
+  const scoredLiveAll = dedupedLive
+    .map((item) => scoreRadarItem(item))
+    .sort((a, b) => b.score - a.score);
+  const relevantLive = scoredLiveAll.filter((x) => x.score >= 12).slice(0, 60);
+  const highValueLiveCount = relevantLive.filter((x) => x.score >= 20).length;
 
   let fallbackUsed = false;
-  const finalBatch = [...scoredLive];
+  const finalBatch = [...relevantLive];
 
-  // 若处于离线模式，或外部 RSS 未抓到足够高相关的财税条目，补充权威官文保底库
+  // 若处于离线模式，或外部实时源高相关条目不足 4 条，补充权威官文保底库
   if (includeFallback && (offline || highValueLiveCount < 4)) {
     fallbackUsed = true;
     const curated = buildCuratedFallbackItems(new Date()).map((item) =>
@@ -280,7 +495,8 @@ export async function refreshRadarFeeds(
   }
 
   return {
-    fetchedLiveCount: collected.length,
+    fetchedLiveCount: dedupedLive.length,
+    relevantLiveCount: relevantLive.length,
     highValueLiveCount,
     fallbackUsed,
     savedCount,
