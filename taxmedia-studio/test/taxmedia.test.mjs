@@ -34,7 +34,14 @@ import {
   generateFivePlatforms,
   fitXhsTitle,
   renderWechatInlineHtml,
+  WECHAT_THEMES,
 } from '../src/services/generator.mjs';
+import {
+  repairJsonText,
+  extractJsonObject,
+  getPublicProviderList,
+  testLlmConnection,
+} from '../src/services/llm.mjs';
 import { analyzeOriginality } from '../src/services/ngram.mjs';
 import { extractArticleFromHtml } from '../src/services/urlFetcher.mjs';
 import { rewriteArticle, REWRITE_MODES } from '../src/services/rewriter.mjs';
@@ -546,7 +553,8 @@ test('10. HTTP API 集成测试与前端静态资源服务', async () => {
 
     // 静态页面验证
     const html = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(html, /财税媒工坊/);
+    assert.match(html, /电商通开票/);
+    assert.match(html, /电商通暖橙/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -569,6 +577,338 @@ test('11. CLI 脚本 daily-push-cli.mjs --dry-run --offline 端到端验证', ()
     assert.match(out, /渠道=wecom 状态=成功/);
     assert.match(out, /每日电商财税热点与开票SaaS选题雷达/);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { force: true, recursive: true });
   }
 });
+
+test('12. LLM JSON 状态机容错修复（裸换行/推理标签/尾逗号/轻微截断）与 14+ 国产大模型预置', () => {
+  const providers = getPublicProviderList();
+  assert.ok(providers.length >= 15, `应预置至少 15 个引擎入口，实际为 ${providers.length}`);
+  const ids = new Set(providers.map((p) => p.id));
+  for (const required of [
+    'local',
+    'zhipu',
+    'deepseek',
+    'qwen',
+    'kimi',
+    'doubao',
+    'ernie',
+    'hunyuan',
+    'spark',
+    'minimax',
+    'stepfun',
+    'baichuan',
+    'siliconflow',
+    'yi',
+    'custom',
+  ]) {
+    assert.ok(ids.has(required), `缺少预置模型厂商: ${required}`);
+  }
+
+  // 模拟智谱 GLM / 推理模型返回带 <think>、代码块、字符串内裸换行与尾逗号的非标准 JSON
+  const messyJson = `<think>先分析用户需求并组织五平台结构...</think>
+\`\`\`json
+{
+  "title": "电商聚合开票实操",
+  "body": "第一行核心结论
+第二行带\t缩进细节",
+  "tags": ["#数电票", "#电商通开票",],
+}
+\`\`\``;
+  const parsed = extractJsonObject(messyJson);
+  assert.ok(parsed, '应成功解析含推理标签与裸换行的非标准 JSON');
+  assert.equal(parsed.title, '电商聚合开票实操');
+  assert.match(parsed.body, /第一行核心结论\n第二行带\t缩进细节/);
+  assert.deepEqual(parsed.tags, ['#数电票', '#电商通开票']);
+
+  // 模拟轻微 max_tokens 截断闭合修复
+  const truncated = '{"wechat":{"title":"合并开票攻略","checklist":["多平台归集","自动红冲"';
+  const repaired = repairJsonText(truncated);
+  const parsedTruncated = JSON.parse(repaired);
+  assert.equal(parsedTruncated.wechat.title, '合并开票攻略');
+  assert.equal(parsedTruncated.wechat.checklist.length, 2);
+});
+
+test('13. 智谱 GLM 双路并行五平台生成（含字符串内裸换行 JSON 容错）无降级验收', async () => {
+  let callCount = 0;
+  const mockZhipuFetch = async (url, init) => {
+    callCount += 1;
+    assert.match(url, /open\.bigmodel\.cn\/api\/paas\/v4\/chat\/completions/);
+    const reqBody = JSON.parse(init.body);
+    assert.equal(reqBody.model, 'glm-4-plus');
+    const userPrompt = reqBody.messages[1].content;
+
+    if (userPrompt.includes('"xiaohongshu"')) {
+      // 故意在字符串中嵌入裸换行与尾逗号，验证无需降级到本地引擎
+      const batchA = `{
+  "xiaohongshu": {
+    "title": "多店铺聚合开票太香了",
+    "body": "很多电商老板每天都在问：多平台怎么一起开票？
+其实天猫、淘宝、京东、拼多多、抖音、小红书、得物现在一套系统就能统一聚合！",
+    "tags": ["#电商通开票", "#聚合开票", "#数电票"],
+    "cards": [
+      {"type":"cover","badge":"智谱实测","title":"多店铺聚合开票太香了","subtitle":"7大平台一站搞定"},
+      {"type":"pain","badge":"高频痛点","title":"切后台开票太崩溃","points":["多平台来回登录","中间号频繁掉线","退单漏红冲"]},
+      {"type":"steps","badge":"落地方案","title":"三步跑通聚合开票","steps":["接入多平台店铺","开启中间号24小时在线","启用合并开票与自动红冲"]}
+    ]
+  },
+  "douyin": {
+    "title": "多平台多主体怎么稳定开票？",
+    "segments": [
+      {"timeRange":"0-5秒","role":"强钩子","spokenText":"开五家网店的老板注意了，还在一个个后台切着开票吗？","subtitleCue":"别再切后台开票","visualCue":"切后台录屏"},
+      {"timeRange":"5-30秒","role":"核心答疑","spokenText":"支持天猫京东拼多多抖音小红书得物多平台聚合，多主体配中间号24小时不掉线，还能合并开票。","subtitleCue":"24小时不掉线+合并开票","visualCue":"系统功能演示"}
+    ],
+    "carouselSlides": [
+      {"page":1,"headline":"多平台能聚合吗？","copy":"支持天猫、淘宝、京东、拼多多、抖音、小红书、得物"},
+      {"page":2,"headline":"多主体会掉线吗？","copy":"独立中间号保持24小时稳定在线"},
+      {"page":3,"headline":"支持合并开票吗？","copy":"同买家多笔订单一键合并开具"}
+    ],
+    "bgmSuggestion": "轻快商务节奏",
+    "tags": ["#电商财务", "#聚合开票"]
+  },
+}`;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ model: 'glm-4-plus', choices: [{ message: { content: batchA }, finish_reason: 'stop' }] }),
+      };
+    }
+
+    const batchB = `\`\`\`json
+{
+  "wechat": {
+    "title": "多平台多主体电商聚合开票深度答疑",
+    "digest": "一次讲透7大电商平台聚合、中间号24小时在线与合并开票实务。",
+    "lead": "经营多店铺的电商团队，最头疼的莫过于跨平台切后台和主体频繁掉线。",
+    "sections": [
+      {"heading":"一、多平台聚合覆盖哪些渠道","paragraphs":["目前可直接聚合天猫、淘宝、京东、拼多多、抖音、小红书与得物订单。"],"bullets":["统一抓取开票申请","自动回传发票"]}
+    ],
+    "comparisonRows": [
+      {"dimension":"多主体在线","manual":"频繁人脸扫码掉线","saas":"中间号24小时稳定在线"},
+      {"dimension":"合并开票","manual":"手工核对金额易错","saas":"系统一键合并开票"}
+    ],
+    "checklist": ["核对多平台授权", "开启中间号托管", "配置合并开票规则"],
+    "cta": "欢迎留言交流你的多店铺开票场景。"
+  },
+  "baijiahao": {
+    "title": "电商聚合开票软件怎么选？多平台多主体合并开票指南",
+    "alternativeTitles": ["多平台聚合开票支持哪些电商渠道？"],
+    "seoKeywords": ["电商聚合开票", "多主体开票不掉线", "合并开票", "抖店数电票", "拼多多自动开票", "电商通开票"],
+    "metaDescription": "详解天猫淘宝京东拼多多抖音小红书得物多平台聚合开票与多主体中间号稳定方案。",
+    "body": "## 多平台聚合能力\\n支持主流7大电商平台自动抓单与回传。\\n## 多主体与合并开票\\n配合中间号24小时在线，支持同抬头合并开票。"
+  },
+  "sohu": {
+    "title": "财经观察｜多平台多主体聚合开票如何成为电商财税新基建",
+    "lead": "跨平台经营常态化背景下，开票效率正直接决定店铺体验分与财税合规底线。",
+    "body": "### 行业透视\\n全渠道商家往往同时运营天猫、抖音、小红书与得物店铺，传统人工切主体开票已难以为继。",
+    "tags": ["财经观察", "电商财税", "数电票"]
+  }
+}
+\`\`\``;
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ model: 'glm-4-plus', choices: [{ message: { content: batchB }, finish_reason: 'stop' }] }),
+    };
+  };
+
+  const res = await generateFivePlatforms({
+    title: '电商聚合开票',
+    outline: '可聚合多平台吗？答：支持天猫淘宝京东拼多多抖音小红书得物\n可以聚合多主体吗？答：有中间号24小时不掉线\n可以合并开票吗？答：可以合并开票',
+    brandName: '电商通开票',
+    wechatTheme: 'warm',
+    settings: {
+      llm_provider: 'zhipu',
+      llm_api_key: 'mock-zhipu-key',
+      llm_model: 'glm-4-plus',
+    },
+    fetchImpl: mockZhipuFetch,
+  });
+
+  assert.equal(callCount, 2, '应使用双路并行（A路+B路共2次调用）生成五平台内容');
+  assert.equal(res.provider, 'zhipu', '不应错误降级为 local');
+  assert.equal(res.fallbackNotice, '', '智谱成功返回时不应出现降级提示');
+  assert.equal(res.platforms.xiaohongshu.title, '多店铺聚合开票太香了');
+  assert.match(res.platforms.xiaohongshu.body, /小红书、得物/);
+  assert.match(res.platforms.wechat.html, /#E0651A/, '默认暖橙主题主色应生效');
+  assert.match(res.platforms.wechat.html, /#FDF5EC/, '默认暖橙主题浅底色应生效');
+  assert.match(res.platforms.sohu.title, /财经观察/);
+});
+
+test('14. 本地五平台引擎 v2 内容差异化验证（自定义问答 FAQ vs 政策专题，拒绝千篇一律）', async () => {
+  const faqRes = await generateFivePlatforms({
+    title: '电商聚合开票',
+    outline: [
+      '可聚合多平台吗？答：可以聚合多平台，目前支持天猫、淘宝、京东、拼多多、抖音、小红书、得物等平台',
+      '可以聚合多主体吗？答：可以聚合多主体，有中间号，24小时不掉线',
+      '可以合并开票吗？答：可以合并开票',
+    ].join('\n'),
+    brandName: '电商通开票',
+    wechatTheme: 'warm',
+    tone: '爆款种草',
+  });
+
+  const policyRes = await generateFivePlatforms({
+    title: '平潭综合实验区货物进出口税收政策解读',
+    outline: [
+      '1. 财政部、海关总署、税务总局联合调整平潭货物进出口免税保税口径',
+      '2. 跨境电商与贸易企业须严格核对报关单与进出境涉税凭证',
+      '3. 财务团队提前建立跨境单证与数电票电子台账',
+    ].join('\n'),
+    brandName: '电商通开票',
+    wechatTheme: 'warm',
+    tone: '专业实战',
+  });
+
+  // 验证 FAQ 场景忠实反映用户输入的问答、平台与卖点
+  assert.match(faqRes.platforms.xiaohongshu.body, /得物/);
+  assert.match(faqRes.platforms.xiaohongshu.body, /中间号/);
+  assert.match(faqRes.platforms.xiaohongshu.body, /合并开票/);
+  assert.match(faqRes.platforms.wechat.html, /24小时不掉线/);
+  assert.match(faqRes.platforms.baijiahao.body, /天猫/);
+  assert.match(faqRes.platforms.douyin.spokenScript60s.fullScript, /合并开票/);
+
+  // 验证政策专题场景忠实反映平潭进出口主题，绝不串台出现无关卖点
+  assert.match(policyRes.platforms.xiaohongshu.body, /平潭/);
+  assert.match(policyRes.platforms.wechat.html, /平潭/);
+  assert.equal(policyRes.platforms.xiaohongshu.body.includes('中间号'), false, '不同选题不应串台出现中间号');
+  assert.equal(policyRes.platforms.xiaohongshu.body.includes('得物'), false, '不同选题不应串台出现得物');
+
+  // 两篇产出之间 4-gram 重合度应明显偏低（真正做到按内容定制）
+  const crossCheck = analyzeOriginality(
+    faqRes.platforms.xiaohongshu.body,
+    policyRes.platforms.xiaohongshu.body,
+    { n: 4 }
+  );
+  assert.ok(
+    crossCheck.overlapRate < 30,
+    `两篇不同选题的小红书正文不应高度雷同，当前重合率 ${crossCheck.overlapRate}%`
+  );
+
+  // 同选题切换 variation 变体应产生不同开头与角度
+  const faqVar1 = await generateFivePlatforms({
+    title: '电商聚合开票',
+    outline: '可聚合多平台吗？答：支持天猫淘宝京东拼多多抖音小红书得物\n可以合并开票吗？答：可以合并开票',
+    brandName: '电商通开票',
+    variation: 1,
+  });
+  assert.notEqual(
+    faqVar1.platforms.xiaohongshu.body,
+    faqRes.platforms.xiaohongshu.body,
+    '点击“换一版角度重写”后内容应发生变化'
+  );
+});
+
+test('15. 本地洗稿引擎 v2 内容忠实与四模式差异化验证（彻底消除固定套话）', async () => {
+  const pingtanArticle = `关于调整平潭综合实验区货物进出口税收政策的通知（财关税〔2026〕8号）
+为进一步支持平潭综合实验区高水平开放，财政部、海关总署、税务总局联合印发通知，明确对经平潭一线进境并符合条件的生产性货物继续实施免税或保税监管，对区内外销环节按规定补征进口环节增值税和消费税。
+
+【SaaS切入】建议对接数电票自动开票。`;
+
+  const xinhuaduArticle = `新华都公告称，下属子公司在例行税务自查中发现历史年度账务及进项归集口径存在偏差，需补缴税款及滞纳金共计5507.67万元，目前相关款项已按要求缴纳入库，预计将计入当期损益并对归母净利润产生阶段性影响。`;
+
+  const bannedCannedPhrases = ['干了快八年服装店盘账', '月销200万', 'A店B店'];
+
+  for (const mode of Object.keys(REWRITE_MODES)) {
+    const resA = await rewriteArticle({
+      originalText: pingtanArticle,
+      sourceTitle: '关于调整平潭综合实验区货物进出口税收政策的通知',
+      mode,
+      brandName: '电商通开票',
+    });
+    const resB = await rewriteArticle({
+      originalText: xinhuaduArticle,
+      sourceTitle: '新华都：子公司补缴税款及滞纳金5507.67万元',
+      mode,
+      brandName: '电商通开票',
+    });
+
+    for (const banned of bannedCannedPhrases) {
+      assert.equal(resA.rewrittenText.includes(banned), false, `模式 ${mode} 不应残留旧版套话 ${banned}`);
+      assert.equal(resB.rewrittenText.includes(banned), false, `模式 ${mode} 不应残留旧版套话 ${banned}`);
+    }
+
+    assert.match(resA.rewrittenText, /平潭/, `平潭政策洗稿(${mode})必须保留真实核心主题“平潭”`);
+    assert.match(resB.rewrittenText, /新华都|5507\.67万元/, `新华都补税洗稿(${mode})必须保留真实主体与关键金额`);
+
+    const cross = analyzeOriginality(resA.rewrittenText, resB.rewrittenText, { n: 4 });
+    assert.ok(
+      cross.overlapRate < 45,
+      `两篇完全不同文章在模式 ${mode} 下洗稿输出不应雷同，当前重合率 ${cross.overlapRate}%`
+    );
+  }
+
+  // 验证同一文章在不同模式间输出显著不同
+  const m1 = await rewriteArticle({ originalText: xinhuaduArticle, mode: 'deep_original', brandName: '电商通开票' });
+  const m2 = await rewriteArticle({ originalText: xinhuaduArticle, mode: 'de_ai', brandName: '电商通开票' });
+  const m3 = await rewriteArticle({ originalText: xinhuaduArticle, mode: 'viral_structure', brandName: '电商通开票' });
+  const m4 = await rewriteArticle({ originalText: xinhuaduArticle, mode: 'saas_pivot', brandName: '电商通开票' });
+  assert.equal(new Set([m1.rewrittenText, m2.rewrittenText, m3.rewrittenText, m4.rewrittenText]).size, 4);
+});
+
+test('16. HTTP API v2 扩展验证（暖橙主题默认、15个模型引擎、/api/settings/test-llm）', async () => {
+  const prevBrandEnv = process.env.BRAND_NAME;
+  delete process.env.BRAND_NAME;
+  const { server } = createAppServer({ dbPath: ':memory:' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const boot = await fetch(`${base}/api/bootstrap`).then((r) => r.json());
+    assert.equal(boot.ok, true);
+    assert.equal(boot.brandName, '电商通开票');
+    assert.ok(boot.providers.length >= 15);
+    assert.equal(boot.wechatThemes[0].id, 'warm');
+
+    // 本地模式连通性测试应直接 ok
+    const localTest = await fetch(`${base}/api/settings/test-llm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'local' }),
+    }).then((r) => r.json());
+    assert.equal(localTest.ok, true);
+    assert.equal(localTest.provider, 'local');
+
+    // 未填 Key 测试远程模型应给出友好错误提示
+    const missingKeyTest = await fetch(`${base}/api/settings/test-llm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus' }),
+    }).then((r) => r.json());
+    assert.equal(missingKeyTest.ok, false);
+    assert.match(missingKeyTest.error, /API Key/);
+
+    // 默认生成公众号暖橙主题
+    const studio = await fetch(`${base}/api/studio/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: '电商聚合开票答疑',
+        outline: '可以合并开票吗？答：可以合并开票',
+      }),
+    }).then((r) => r.json());
+    assert.equal(studio.ok, true);
+    assert.equal(studio.platforms.wechat.theme, 'warm');
+    assert.match(studio.platforms.wechat.html, /#E0651A/);
+
+    // 校验 WECHAT_THEMES.warm 配色常量
+    assert.equal(WECHAT_THEMES.warm.primary, '#E0651A');
+    const connMock = await testLlmConnection(
+      { isRemote: true, provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', apiKey: 'k' },
+      {
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ model: 'glm-4-flash', choices: [{ message: { content: 'OK' } }] }),
+        }),
+      }
+    );
+    assert.equal(connMock.ok, true);
+    assert.match(connMock.message, /连接成功/);
+  } finally {
+    if (prevBrandEnv !== undefined) process.env.BRAND_NAME = prevBrandEnv;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+

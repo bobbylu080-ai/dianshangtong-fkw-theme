@@ -20,7 +20,7 @@ import {
   WECHAT_THEMES,
 } from './services/generator.mjs';
 import { auditContent, cleanContent } from './services/compliance.mjs';
-import { getPublicProviderList, resolveLlmConfig } from './services/llm.mjs';
+import { getPublicProviderList, resolveLlmConfig, testLlmConnection } from './services/llm.mjs';
 import { fetchArticleByUrl } from './services/urlFetcher.mjs';
 import { rewriteArticle, REWRITE_MODES } from './services/rewriter.mjs';
 import { analyzeOriginality } from './services/ngram.mjs';
@@ -164,7 +164,7 @@ export function createAppServer({ dbPath } = {}) {
         const llm = resolveLlmConfig(settings);
         return sendJson(res, 200, {
           ok: true,
-          service: '财税媒工坊 · TaxMedia Studio',
+          service: '电商通开票 · TaxMedia Studio',
           nodeVersion: process.version,
           beijingTime: getBeijingDateParts().dateTimeStr,
           activeEngine: {
@@ -183,7 +183,7 @@ export function createAppServer({ dbPath } = {}) {
         const { settings, configured } = buildPublicSettingsView(rawSettings);
         return sendJson(res, 200, {
           ok: true,
-          brandName: rawSettings.brand_name || '电商通开票SaaS',
+          brandName: rawSettings.brand_name || '电商通开票',
           activeEngine: {
             provider: llm.provider,
             providerName: llm.providerName,
@@ -257,7 +257,7 @@ export function createAppServer({ dbPath } = {}) {
         const settings = db.getAllSettings();
         const items = resolvePushItems(db, body);
         const markdown = formatWeComDailyMarkdown(items, {
-          brandName: body.brandName || settings.brand_name || '电商通开票SaaS',
+          brandName: body.brandName || settings.brand_name || '电商通开票',
         });
         const maxBytes = Number(body.maxBytes) || WECOM_MAX_BYTES;
         const chunks = splitWeComMarkdownByBytes(markdown, maxBytes).map((c, idx) => ({
@@ -322,10 +322,11 @@ export function createAppServer({ dbPath } = {}) {
           return sendJson(res, 400, { ok: false, error: '请先输入选题标题或核心主题' });
         }
         const settings = db.getAllSettings();
-        const brandName = body.brandName || settings.brand_name || '电商通开票SaaS';
+        const brandName = body.brandName || settings.brand_name || '电商通开票';
         const audience = body.audience || '电商老板与财务主管';
         const tone = body.tone || '专业实战';
-        const wechatTheme = body.wechatTheme || 'blue';
+        const wechatTheme = body.wechatTheme || 'warm';
+        const variation = Number(body.variation || 0);
 
         const result = await generateFivePlatforms({
           title,
@@ -334,6 +335,7 @@ export function createAppServer({ dbPath } = {}) {
           tone,
           brandName,
           wechatTheme,
+          variation,
           settings,
           llmOverride: body.llmOverride || {},
         });
@@ -362,7 +364,7 @@ export function createAppServer({ dbPath } = {}) {
         if (!body.wechatDoc) {
           return sendJson(res, 400, { ok: false, error: '缺少公众号文档结构 wechatDoc' });
         }
-        const theme = body.theme || 'blue';
+        const theme = body.theme || 'warm';
         const html = renderWechatInlineHtml(body.wechatDoc, theme);
         return sendJson(res, 200, { ok: true, theme, html });
       }
@@ -423,7 +425,8 @@ export function createAppServer({ dbPath } = {}) {
           sourceTitle: body.sourceTitle || '',
           sourceUrl: body.sourceUrl || '',
           mode: body.mode || 'deep_original',
-          brandName: body.brandName || settings.brand_name || '电商通开票SaaS',
+          brandName: body.brandName || settings.brand_name || '电商通开票',
+          variation: Number(body.variation || 0),
           settings,
           llmOverride: body.llmOverride || {},
         });
@@ -523,6 +526,32 @@ export function createAppServer({ dbPath } = {}) {
         });
       }
 
+      if (method === 'POST' && pathname === '/api/settings/test-llm') {
+        const body = await readJsonBody(req);
+        const rawSettings = db.getAllSettings();
+        const override = {};
+        if (body.provider !== undefined) override.provider = String(body.provider).trim();
+        if (body.baseUrl !== undefined) override.baseUrl = String(body.baseUrl).trim();
+        if (body.model !== undefined) override.model = String(body.model).trim();
+        if (body.apiKey !== undefined) {
+          const rawKey = String(body.apiKey).trim();
+          if (rawKey && !rawKey.includes('••••')) {
+            override.apiKey = rawKey;
+          }
+        }
+        const config = resolveLlmConfig(rawSettings, override);
+        if (config.requestedProvider !== 'local' && !config.isRemote) {
+          return sendJson(res, 200, {
+            ok: false,
+            provider: config.requestedProvider,
+            model: config.model,
+            error: '请先填写 API Key、Base URL 与模型名称后再测试连通性（未填 Key 将自动回退内置引擎）',
+          });
+        }
+        const result = await testLlmConnection(config);
+        return sendJson(res, 200, result);
+      }
+
       // 静态前端资源
       if (method === 'GET' && !pathname.startsWith('/api/')) {
         return serveStatic(req, res, pathname);
@@ -568,7 +597,7 @@ if (isMain) {
 
   server.listen(PORT, HOST, () => {
     console.log(`\n┌──────────────────────────────────────────────────────────────┐`);
-    console.log(`│  财税媒工坊 · TaxMedia Studio 已启动（零外部依赖 · Node 22） │`);
+    console.log(`│  电商通开票 · TaxMedia Studio 已启动（零外部依赖 · Node 22） │`);
     console.log(`│  访问地址: http://localhost:${String(PORT).padEnd(33)}│`);
     console.log(`└──────────────────────────────────────────────────────────────┘\n`);
   });

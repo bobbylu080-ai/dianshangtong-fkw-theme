@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>财税媒工坊 · TaxMedia Studio — 电商财务开票 SaaS 多平台自媒体内容与热点推送工作台</title>
-  <meta name="description" content="面向中国大陆电商财务开票 SaaS 的零依赖多平台自媒体内容生产、每日财税热点雷达推送（企业微信4096字节安全分片）与中文4-gram洗稿重构工作台。" />
+  <title>电商通开票 · 多平台自媒体内容生产与财税热点工作台</title>
+  <meta name="description" content="电商通开票专属多平台自媒体内容生产、每日财税热点雷达推送（企业微信4096字节安全分片）与中文4-gram洗稿重构工作台。" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -12,10 +12,12 @@
     <!-- 左侧导航栏 -->
     <aside class="sidebar">
       <div class="brand-block">
-        <div class="brand-mark">税媒</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg>
+        </div>
         <div>
-          <div class="brand-name">财税媒工坊</div>
-          <div class="brand-sub">TaxMedia Studio · 零依赖版</div>
+          <div class="brand-name">电商通开票</div>
+          <div class="brand-sub">多主体 · 多平台聚合开票SaaS</div>
         </div>
       </div>
 
@@ -58,10 +60,10 @@
       <header class="topbar">
         <div class="topbar-title-wrap">
           <h1 id="page-title">每日电商财税热点雷达 &amp; 企业微信推送</h1>
-          <p id="page-subtitle">自动抓取 RSS、按数电票/金税四期/仅退款红冲/500万临界点打分，并支持 4096 字节安全分片推送</p>
+          <p id="page-subtitle">实时聚合国税总局、上海税局、东方财富、新浪财经与华尔街见闻热点，支持 4096 字节安全分片推送</p>
         </div>
         <div class="topbar-actions">
-          <span class="badge badge-blue" id="topbar-brand-badge">品牌：电商通开票SaaS</span>
+          <span class="badge badge-blue" id="topbar-brand-badge">品牌：电商通开票</span>
           <button class="btn btn-soft btn-sm" id="btn-quick-studio">+ 快速新建五平台选题</button>
         </div>
       </header>
@@ -98,11 +100,11 @@
               <div class="panel-header">
                 <div>
                   <h2 class="panel-title">电商财税热点选题雷达</h2>
-                  <p class="panel-subtitle">勾选条目可自定义生成当日企业微信简报，或一键送入五平台工坊创作</p>
+                  <p class="panel-subtitle">勾选条目可自定义生成当日企业微信简报，或一键送入五平台工坊 / 洗稿台自动抓全文</p>
                 </div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <button class="btn btn-primary btn-sm" id="btn-refresh-rss">立即抓取 RSS</button>
-                  <button class="btn btn-sm" id="btn-refresh-offline">刷新保底情报库</button>
+                  <button class="btn btn-primary btn-sm" id="btn-refresh-rss">立即抓取实时热点</button>
+                  <button class="btn btn-sm" id="btn-refresh-offline">刷新官文保底库</button>
                 </div>
               </div>
 
@@ -202,12 +204,12 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title">输入选题标题或框架思路，一键生成五平台差异化内容</h2>
-                <p class="panel-subtitle">同步输出小红书 3:4 卡片（ZIP 零依赖打包）、抖音 60 秒口播、公众号全内联 HTML + 900×383 头图、百家号 SEO 与搜狐号财经观察</p>
+                <p class="panel-subtitle">紧扣您输入的标题、问答与要点定制创作；接入智谱 GLM / DeepSeek / 通义千问等 13 家国产大模型时自动启用双路并行深度创作</p>
               </div>
               <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button class="btn btn-sm studio-preset" data-preset="qa">示例：聚合开票FAQ</button>
                 <button class="btn btn-sm studio-preset" data-preset="refund">示例：仅退款红冲</button>
                 <button class="btn btn-sm studio-preset" data-preset="500w">示例：500万临界点</button>
-                <button class="btn btn-sm studio-preset" data-preset="batch">示例：大促数电票批开</button>
               </div>
             </div>
 
@@ -217,7 +219,7 @@
                   <span>选题标题 / 核心主题 *</span>
                   <span class="field-hint">自动为小红书精简至 ≤20 字</span>
                 </label>
-                <input type="text" class="input" id="studio-title" value="抖店拼多多仅退款已开蓝字数电票怎么红冲？财务防多缴税实操" placeholder="例如：小规模电商逼近500万临界点如何合规应对？" />
+                <input type="text" class="input" id="studio-title" value="电商聚合开票：多平台多主体高频答疑" placeholder="例如：电商聚合开票 / 小规模500万临界点怎么办" />
               </div>
 
               <div class="field">
@@ -225,18 +227,18 @@
                   <span>软植入开票 SaaS 品牌名</span>
                   <span class="field-hint">同步出现在卡片与正文中</span>
                 </label>
-                <input type="text" class="input" id="studio-brand" value="电商通开票SaaS" />
+                <input type="text" class="input" id="studio-brand" value="电商通开票" />
               </div>
             </div>
 
             <div class="field" style="margin-top: 12px;">
               <label class="field-label" for="studio-outline">
-                <span>框架思路 / 要点提纲（可选，每行一条要点）</span>
-                <span class="field-hint">可从热点雷达或洗稿重构工作台一键导入</span>
+                <span>框架思路 / 要点提纲 / 问答清单（每行一条，系统会严格围绕这些内容展开）</span>
+                <span class="field-hint">支持「问…？答：…」或分条要点格式</span>
               </label>
-              <textarea class="textarea" id="studio-outline" rows="3" placeholder="1. 为什么仅退款不红冲会导致多缴增值税？&#10;2. 个人抬头与企业抬头数电票跨月红冲区别&#10;3. 如何用开票SaaS自动联动售后退款完成批量红冲">1. 买家仅退款后财务不知情，已开蓝票漏红冲导致白白多缴税
-2. 数电票取消传统作废功能，无论当月跨月均需走红字信息确认单流程
-3. 借助多平台聚合开票SaaS实时监听退单状态，一键批量红冲并归档XML</textarea>
+              <textarea class="textarea" id="studio-outline" rows="4" placeholder="例如：&#10;可聚合多平台吗？答：可以聚合多平台，目前支持天猫、淘宝、京东、拼多多、抖音、小红书、得物等平台&#10;可以聚合多主体吗？答：可以聚合多主体，有中间号，24小时不掉线&#10;可以合并开票吗？答：可以合并开票">可聚合多平台吗？答：可以聚合多平台，目前支持天猫、淘宝、京东、拼多多、抖音、小红书、得物等平台
+可以聚合多主体吗？答：可以聚合多主体，有中间号，24小时不掉线
+可以合并开票吗？答：可以合并开票，也支持超限额自动拆分与售后自动红冲</textarea>
             </div>
 
             <div class="studio-meta-row">
@@ -255,11 +257,13 @@
                   <option value="专业实战">专业实战（高信任度）</option>
                   <option value="犀利避坑">犀利避坑（高点击率）</option>
                   <option value="大白话科普">大白话科普（高收藏率）</option>
+                  <option value="爆款种草">爆款种草（高转化率）</option>
                 </select>
               </div>
               <div class="field">
                 <label class="field-label" for="studio-wechat-theme">公众号内联排版主题</label>
                 <select class="select" id="studio-wechat-theme">
+                  <option value="warm" selected>电商通暖橙（品牌暖调）</option>
                   <option value="blue">财税智库蓝</option>
                   <option value="crimson">政策研报红</option>
                   <option value="ink">极简商务墨</option>
@@ -269,9 +273,12 @@
 
             <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 16px; flex-wrap: wrap; gap: 10px;">
               <div style="font-size: 12.5px; color: var(--muted);" id="studio-engine-hint">
-                无需 API Key 即可运行内置财税引擎；配置 DeepSeek/通义千问等后自动升级为大模型生成。
+                已支持 13 家国产大模型双路并行深度创作；未填 Key 时也可使用内容驱动型本地引擎 v2。
               </div>
-              <button class="btn btn-primary" id="btn-generate-studio">一键生成五平台图文与卡片</button>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn" id="btn-regenerate-studio-variant">换一版角度重写</button>
+                <button class="btn btn-primary" id="btn-generate-studio">一键生成五平台图文与卡片</button>
+              </div>
             </div>
           </div>
 
@@ -330,9 +337,10 @@
                   <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                     <strong style="font-size: 13px;">1080×1440 (3:4) 卡片工坊</strong>
                     <select class="select" id="xhs-card-theme" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
-                      <option value="editorial_blue">商务财税蓝</option>
+                      <option value="dst_warm" selected>电商通暖橙（品牌暖调）</option>
                       <option value="paper_gold">财报米纸金</option>
                       <option value="crimson_alert">避坑警示红</option>
+                      <option value="editorial_blue">商务财税蓝</option>
                       <option value="slate_pro">深墨专业版</option>
                     </select>
                   </div>
@@ -399,6 +407,7 @@
                     <div style="display: flex; gap: 8px; align-items: center;">
                       <strong style="font-size: 13.5px;">全内联 style 富文本预览</strong>
                       <select class="select" id="wechat-live-theme" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
+                        <option value="warm" selected>电商通暖橙（品牌暖调）</option>
                         <option value="blue">财税智库蓝</option>
                         <option value="crimson">政策研报红</option>
                         <option value="ink">极简商务墨</option>
@@ -528,32 +537,32 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title">一键洗稿重构 &amp; 中文 4-gram 原创度校验</h2>
-                <p class="panel-subtitle">支持输入 URL 自动抓取正文或直接粘贴原文，4 种重构模式输出高原创稿件，并支持一键转五平台图文</p>
+                <p class="panel-subtitle">紧扣原文真实主题与事实按 4 种模式重构，支持 URL 自动抓取正文、换一版写法与一键转五平台图文</p>
               </div>
               <button class="btn btn-sm" id="btn-fill-rewrite-sample">填入电商财税示例原文</button>
             </div>
 
             <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
-              <input type="url" class="input" id="rewrite-url-input" style="flex: 1; min-width: 260px;" placeholder="粘贴公众号 / 行业资讯文章 URL（http:// 或 https://）…" />
+              <input type="url" class="input" id="rewrite-url-input" style="flex: 1; min-width: 260px;" placeholder="粘贴公众号 / 税局公告 / 行业资讯文章 URL（http:// 或 https://）…" />
               <button class="btn" id="btn-fetch-url">抓取网页正文</button>
             </div>
 
             <div class="mode-selector" id="rewrite-mode-selector">
               <button class="mode-card active" data-mode="deep_original">
                 <div class="mode-card-title">深度原创重构</div>
-                <div class="mode-card-desc">打散段落逻辑与句式，彻底重组表达，追求 85%+ 原创度</div>
+                <div class="mode-card-desc">打散段落逻辑与句式，忠实于原文核心事实，追求 80%+ 原创度</div>
               </button>
               <button class="mode-card" data-mode="de_ai">
                 <div class="mode-card-title">去 AI 味（真人财税口吻）</div>
-                <div class="mode-card-desc">清除大模型套话，改写为资深电商财务大白话实战风格</div>
+                <div class="mode-card-desc">清除公文腔与大模型套话，改写为一线财务顾问大白话实战风格</div>
               </button>
               <button class="mode-card" data-mode="viral_structure">
                 <div class="mode-card-title">爆款骨架仿写</div>
-                <div class="mode-card-desc">提炼强钩子与清单节奏骨架，填入全新电商开票实战案例</div>
+                <div class="mode-card-desc">提炼原文最具冲击力的数字/政策钩子，按编号看点重写高完读稿</div>
               </button>
               <button class="mode-card" data-mode="saas_pivot">
                 <div class="mode-card-title">转向开票 SaaS 视角</div>
-                <div class="mode-card-desc">把泛财税资讯自然转化为数电票批开、红冲与预警 SaaS 方案</div>
+                <div class="mode-card-desc">先拆解原文真实事件，再自然桥接到电商通开票多平台多主体自动化价值</div>
               </button>
             </div>
 
@@ -580,6 +589,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 10px;">
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button class="btn btn-primary" id="btn-run-rewrite">开始洗稿重构</button>
+                <button class="btn" id="btn-rewrite-variant">换一版写法</button>
                 <button class="btn" id="btn-recalc-ngram">重新计算 4-gram 原创度</button>
                 <button class="btn btn-sm" id="btn-clean-rewrite">一键去违禁词 / AI味</button>
               </div>
@@ -625,36 +635,42 @@
             <div class="panel">
               <div class="panel-header">
                 <div>
-                  <h2 class="panel-title">大模型接口与品牌配置</h2>
-                  <p class="panel-subtitle">预置大陆主流大模型接口；不填 Key 时默认使用内置本地财税引擎</p>
+                  <h2 class="panel-title">国产大模型接口与品牌配置（已预置 14+ 引擎）</h2>
+                  <p class="panel-subtitle">全面覆盖智谱 GLM、DeepSeek、通义千问、Kimi、豆包、文心一言、腾讯混元、讯飞星火、MiniMax、阶跃星辰、百川、硅基流动、零一万物与自定义/Ollama</p>
                 </div>
               </div>
               <div class="form-stack">
                 <div class="field">
                   <label class="field-label" for="set-brand-name">默认 SaaS 品牌名称</label>
-                  <input type="text" class="input" id="set-brand-name" placeholder="例如：电商通开票SaaS" />
+                  <input type="text" class="input" id="set-brand-name" placeholder="例如：电商通开票" />
                 </div>
                 <div class="field">
                   <label class="field-label" for="set-llm-provider">内容生成引擎</label>
                   <select class="select" id="set-llm-provider"></select>
+                  <div class="provider-desc-box" id="provider-desc-box">选择一个大模型厂商，自动填入官方接口地址与推荐模型。</div>
                 </div>
                 <div class="field">
                   <label class="field-label" for="set-llm-base-url">API Base URL</label>
-                  <input type="text" class="input" id="set-llm-base-url" placeholder="例如：https://api.deepseek.com/v1" />
+                  <input type="text" class="input" id="set-llm-base-url" placeholder="例如：https://open.bigmodel.cn/api/paas/v4" />
                 </div>
                 <div class="field">
-                  <label class="field-label" for="set-llm-model">模型名称 (Model)</label>
-                  <input type="text" class="input" id="set-llm-model" placeholder="例如：deepseek-chat / qwen-plus / glm-4-plus" />
+                  <label class="field-label" for="set-llm-model">
+                    <span>模型名称 (Model)</span>
+                    <span class="field-hint">点击下方推荐标签快速填入</span>
+                  </label>
+                  <input type="text" class="input" id="set-llm-model" placeholder="例如：glm-4-plus / deepseek-chat / qwen-plus" />
+                  <div class="model-chips" id="recommended-model-chips"></div>
                 </div>
                 <div class="field">
                   <label class="field-label" for="set-llm-key">
                     <span>API Key</span>
                     <span class="field-hint" id="hint-llm-key">留空不修改已存密钥</span>
                   </label>
-                  <input type="password" class="input" id="set-llm-key" placeholder="sk-...（不填则自动使用内置本地引擎）" autocomplete="off" />
+                  <input type="password" class="input" id="set-llm-key" placeholder="sk-... 或智谱/千帆/星火对应 Key（留空则使用本地引擎）" autocomplete="off" />
                 </div>
-                <div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                   <button class="btn btn-primary" id="btn-save-settings-llm">保存模型与品牌配置</button>
+                  <button class="btn btn-soft" id="btn-test-llm">一键测试模型连通性</button>
                 </div>
               </div>
             </div>
@@ -713,8 +729,8 @@
           <div class="panel" style="margin-top: 18px;">
             <div class="panel-header">
               <div>
-                <h3 class="panel-title">RSS 财税与电商订阅源管理</h3>
-                <p class="panel-subtitle">支持任意标准 RSS 2.0 / Atom 订阅链接，每日抓取并按电商开票 SaaS 相关性打分</p>
+                <h3 class="panel-title">实时财经接口与 RSS 订阅源管理</h3>
+                <p class="panel-subtitle">支持新浪财经、东方财富、华尔街见闻实时 JSON，国税/上海税务官网列表及任意标准 RSS 2.0 / Atom 链接</p>
               </div>
             </div>
 
@@ -730,7 +746,7 @@
                 <thead>
                   <tr>
                     <th>名称</th>
-                    <th>RSS / Atom 链接</th>
+                    <th>接口 / RSS 链接</th>
                     <th>分类</th>
                     <th>最近状态</th>
                     <th>启用</th>

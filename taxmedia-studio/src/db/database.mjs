@@ -80,9 +80,9 @@ export class TaxMediaDB {
         outline TEXT NOT NULL DEFAULT '',
         audience TEXT NOT NULL DEFAULT '电商老板与财务主管',
         tone TEXT NOT NULL DEFAULT '专业实战',
-        brand_name TEXT NOT NULL DEFAULT '电商通开票SaaS',
+        brand_name TEXT NOT NULL DEFAULT '电商通开票',
         provider TEXT NOT NULL DEFAULT 'local',
-        model TEXT NOT NULL DEFAULT 'taxmedia-local-v1',
+        model TEXT NOT NULL DEFAULT 'dst-local-v2',
         payload_json TEXT NOT NULL,
         audit_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -140,7 +140,7 @@ export class TaxMediaDB {
     }
 
     const defaultSettings = {
-      brand_name: process.env.BRAND_NAME || '电商通开票SaaS',
+      brand_name: process.env.BRAND_NAME || '电商通开票',
       llm_provider: process.env.LLM_PROVIDER || 'local',
       llm_api_key: process.env.LLM_API_KEY || '',
       llm_base_url: process.env.LLM_BASE_URL || '',
@@ -395,9 +395,9 @@ export class TaxMediaDB {
     outline = '',
     audience = '电商老板与财务主管',
     tone = '专业实战',
-    brandName = '电商通开票SaaS',
+    brandName = '电商通开票',
     provider = 'local',
-    model = 'taxmedia-local-v1',
+    model = 'dst-local-v2',
     payload,
     audit = {},
   }) {
