@@ -7,7 +7,7 @@ import {
 } from './canvas.js';
 
 /**
- * 财税媒工坊 · TaxMedia Studio 前端交互控制器（纯原生 ES Modules，零外部依赖）
+ * 电商通开票 · TaxMedia Studio 前端交互控制器（纯原生 ES Modules，零外部依赖）
  */
 
 const state = {
@@ -22,40 +22,50 @@ const state = {
   activePlatform: 'xiaohongshu',
   studioData: null, // { platforms, audits, provider, model }
   activeXhsCardIdx: 0,
-  xhsThemeId: 'editorial_blue',
+  xhsThemeId: 'dst_warm',
   douyinSubMode: 'script',
+  studioVariation: 0,
 
   // 洗稿重构状态
   rewriteMode: 'deep_original',
   lastRewrite: null,
+  rewriteVariation: 0,
 };
 
 const VIEW_HEADERS = {
   radar: {
     title: '每日电商财税热点雷达 & 企业微信推送',
-    subtitle: '自动抓取 RSS、按国家税务总局/数电票/金税四期/仅退款红冲/500万临界点打分，支持 4096 字节安全分片推送',
+    subtitle: '实时聚合国税总局、上海税局、东方财富、新浪财经与华尔街见闻热点，支持 4096 字节安全分片推送',
   },
   studio: {
     title: '五平台一键图文与卡片工坊',
-    subtitle: '同步产出小红书 3:4 卡片（ZIP 零依赖打包）、抖音 60 秒口播、公众号全内联富文本 + 900×383 头图、百家号 SEO 与搜狐号财经观察',
+    subtitle: '紧扣输入标题、问答与提纲定制生成，内置电商通暖橙视觉主题，支持 13 家国产大模型双路并行创作',
   },
   rewrite: {
     title: '一键洗稿重构工作台',
-    subtitle: '支持 URL 抓取或原文粘贴、4 种重构模式与中文 4-gram 原创度重合率实时校验，一键转五平台图文',
+    subtitle: '忠实于原文真实主题与事实，支持自动抓全文、4 种重构模式、换一版写法与中文 4-gram 原创度校验',
   },
   settings: {
     title: '模型接口、推送通道与 RSS 源配置',
-    subtitle: '预置 DeepSeek / 通义千问 / Kimi / 豆包 / 智谱 GLM 及免 Key 本地财税引擎，兼容企微/钉钉加签/飞书/Server酱',
+    subtitle: '已预置智谱 GLM / DeepSeek / 通义千问 / Kimi / 豆包 / 文心一言 / 腾讯混元 / 讯飞星火等 14+ 引擎及多渠道机器人推送',
   },
 };
 
 const STUDIO_PRESETS = {
+  qa: {
+    title: '电商聚合开票：多平台多主体高频答疑',
+    outline: [
+      '可聚合多平台吗？答：可以聚合多平台，目前支持天猫、淘宝、京东、拼多多、抖音、小红书、得物等平台',
+      '可以聚合多主体吗？答：可以聚合多主体，有中间号，24小时不掉线',
+      '可以合并开票吗？答：可以合并开票，也支持超限额自动拆分与售后自动红冲',
+    ].join('\n'),
+  },
   refund: {
     title: '抖店拼多多仅退款已开蓝字数电票怎么红冲？财务防多缴税实操',
     outline: [
       '1. 买家仅退款后财务不知情，已开蓝票漏红冲导致白白多缴税',
       '2. 数电票取消传统作废功能，无论当月跨月均需走红字信息确认单流程',
-      '3. 借助多平台聚合开票SaaS实时监听退单状态，一键批量红冲并归档XML',
+      '3. 借助电商通开票实时监听退单状态，一键批量红冲并归档XML',
     ].join('\n'),
   },
   '500w': {
@@ -63,15 +73,7 @@ const STUDIO_PRESETS = {
     outline: [
       '1. 500万不是按自然年清零，而是连续12个月滚动累计（含未开票收入）',
       '2. 供应链无票采购时被强制升一般纳税人，税负骤增如何提前测算',
-      '3. 在430万设预警线，多店铺合规主体分流并用聚合开票SaaS统一盯盘',
-    ].join('\n'),
-  },
-  batch: {
-    title: '双11大促日均千单开票超时扣分？抖店拼多多数电票批量开具方案',
-    outline: [
-      '1. 大促索票峰值高，人工逐笔复制抬头极易超时触发平台体验分扣分',
-      '2. 大促前7天核对数电票授信额度并提前调额，避免高峰期断票',
-      '3. 多店铺订单自动聚合、一键批量开具数电票回传并自动归档XML源文件',
+      '3. 在430万设预警线，多店铺合规主体分流并用电商通开票统一盯盘',
     ].join('\n'),
   },
 };
@@ -106,11 +108,12 @@ function toast(msg, type = 'info') {
   el.className = `toast ${type}`;
   el.textContent = msg;
   container.appendChild(el);
+  const stayMs = Math.min(6200, Math.max(3200, String(msg || '').length * 85));
   setTimeout(() => {
     el.style.opacity = '0';
     el.style.transition = 'opacity 0.2s ease';
     setTimeout(() => el.remove(), 220);
-  }, 3200);
+  }, stayMs);
 }
 
 function escapeHtml(str = '') {
@@ -195,11 +198,18 @@ async function loadBootstrap() {
   state.bootstrap = data;
 
   $('#sidebar-engine-name').textContent = data.activeEngine.isRemote
-    ? `远程模型：${data.activeEngine.provider}`
-    : '内置财税引擎（免Key）';
+    ? `远程模型：${data.activeEngine.providerName || data.activeEngine.provider}`
+    : '内置智能引擎 v2（免Key）';
   $('#sidebar-engine-model').textContent = data.activeEngine.model;
   $('#topbar-brand-badge').textContent = `品牌：${data.brandName}`;
   $('#studio-brand').value = data.brandName;
+
+  const studioHint = $('#studio-engine-hint');
+  if (studioHint) {
+    studioHint.textContent = data.activeEngine.isRemote
+      ? `当前已连接远程大模型：${data.activeEngine.providerName}（${data.activeEngine.model}），已启用双路并行深度创作。`
+      : '当前使用内容驱动型本地引擎 v2（免Key）；也可在左侧“模型配置”一键接入 13 家国产大模型。';
+  }
 
   updateStats(data.stats);
   populateSettingsForm(data);
@@ -233,7 +243,7 @@ async function loadRadarItems() {
 function renderRadarList() {
   const listEl = $('#radar-list');
   if (!state.radarItems.length) {
-    listEl.innerHTML = `<div style="padding: 28px; text-align: center; color: var(--muted);">暂无符合筛选条件的热点，可降低最低评分或点击上方“立即抓取 RSS”。</div>`;
+    listEl.innerHTML = `<div style="padding: 28px; text-align: center; color: var(--muted);">暂无符合筛选条件的热点，可降低最低评分或点击上方“立即抓取实时热点”。</div>`;
     return;
   }
 
@@ -244,7 +254,7 @@ function renderRadarList() {
         item.score >= 60 ? 'badge-red' : item.score >= 40 ? 'badge-amber' : 'badge-blue';
       const sourceBadge = item.is_fallback
         ? `<span class="badge badge-gray">保底研报库</span>`
-        : `<span class="badge badge-green">实时RSS</span>`;
+        : `<span class="badge badge-green">实时热点</span>`;
       const kwHtml = (item.matched_keywords || [])
         .map((k) => `<span class="kw-chip">${escapeHtml(k)}</span>`)
         .join('');
@@ -297,6 +307,7 @@ function renderRadarList() {
     btn.addEventListener('click', () => {
       const item = state.radarItems.find((x) => x.id === Number(btn.dataset.id));
       if (!item) return;
+      state.studioVariation = 0;
       $('#studio-title').value = item.suggested_title || item.title;
       $('#studio-outline').value = [
         `热点背景：${item.title}`,
@@ -311,15 +322,43 @@ function renderRadarList() {
   });
 
   $$('.btn-radar-to-rewrite').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const item = state.radarItems.find((x) => x.id === Number(btn.dataset.id));
       if (!item) return;
+      state.rewriteVariation = 0;
       $('#rewrite-source-title').value = item.title;
       $('#rewrite-url-input').value = item.url || '';
-      $('#rewrite-original').value = `${item.title}\n\n${item.summary}\n\n${item.saas_angle}`;
+      $('#rewrite-original').value = item.summary
+        ? `${item.title}\n\n${item.summary}`
+        : `${item.title}\n\n${item.saas_angle}`;
       updateRewriteCharCounters();
       switchView('rewrite');
-      toast('已导入热点素材，选择重构模式后点击“开始洗稿重构”', 'info');
+
+      if (item.url && /^https?:\/\//i.test(item.url)) {
+        toast('已导入热点，正在自动抓取原文正文…', 'info');
+        try {
+          const res = await api('/api/rewrite/fetch-url', {
+            method: 'POST',
+            body: { url: item.url },
+          });
+          if (
+            $('#rewrite-url-input').value.trim() === item.url &&
+            res.article?.content &&
+            res.article.content.length >= 60
+          ) {
+            if (res.article.title) $('#rewrite-source-title').value = res.article.title;
+            $('#rewrite-original').value = res.article.content;
+            updateRewriteCharCounters();
+            toast(`已自动抓取原文全文（${res.article.charCount} 字），可直接选择模式重构`, 'success');
+            return;
+          }
+        } catch {
+          // 某些网站反爬时保留热点摘要作为兜底素材
+        }
+        toast('目标网页未开放直抓，已保留热点真实摘要，可直接点击“开始洗稿重构”', 'info');
+      } else {
+        toast('已导入热点素材，选择重构模式后点击“开始洗稿重构”', 'info');
+      }
     });
   });
 }
@@ -436,15 +475,17 @@ async function loadPushLogs() {
 
 // -------------------- 模块二：五平台一键图文与卡片工坊 --------------------
 
-async function runStudioGenerate() {
+async function runStudioGenerate(isVariant = false) {
   const title = $('#studio-title').value.trim();
   if (!title) {
     toast('请先填写选题标题或核心主题', 'error');
     return;
   }
   const btn = $('#btn-generate-studio');
+  const varBtn = $('#btn-regenerate-studio-variant');
   btn.disabled = true;
-  btn.textContent = '正在同步生成五平台内容…';
+  if (varBtn) varBtn.disabled = true;
+  btn.textContent = isVariant ? '正在换角度重写五平台内容…' : '正在同步生成五平台内容…';
 
   try {
     const res = await api('/api/studio/generate', {
@@ -454,8 +495,9 @@ async function runStudioGenerate() {
         outline: $('#studio-outline').value.trim(),
         audience: $('#studio-audience').value,
         tone: $('#studio-tone').value,
-        brandName: $('#studio-brand').value.trim() || '电商通开票SaaS',
-        wechatTheme: $('#studio-wechat-theme').value,
+        brandName: $('#studio-brand').value.trim() || '电商通开票',
+        wechatTheme: $('#studio-wechat-theme').value || 'warm',
+        variation: state.studioVariation,
       },
     });
     state.studioData = res;
@@ -466,12 +508,16 @@ async function runStudioGenerate() {
     if (res.fallbackNotice) {
       toast(res.fallbackNotice, 'info');
     } else {
-      toast(`五平台图文与卡片已生成（引擎：${res.model}）`, 'success');
+      toast(
+        `${isVariant ? '已换一版角度重写' : '五平台图文与卡片已生成'}（引擎：${res.model}）`,
+        'success'
+      );
     }
   } catch (err) {
     toast(err.message, 'error');
   } finally {
     btn.disabled = false;
+    if (varBtn) varBtn.disabled = false;
     btn.textContent = '一键生成五平台图文与卡片';
   }
 }
@@ -483,6 +529,7 @@ function renderStudioAll() {
   // 1. 小红书
   $('#xhs-title-input').value = p.xiaohongshu.title || '';
   $('#xhs-body-input').value = p.xiaohongshu.body || '';
+  if ($('#xhs-card-theme')) $('#xhs-card-theme').value = state.xhsThemeId;
   updateXhsTitleCounter();
   $('#xhs-tags-box').innerHTML = (p.xiaohongshu.tags || [])
     .map((t) => `<span class="badge badge-blue">${escapeHtml(t)}</span>`)
@@ -525,7 +572,7 @@ function renderStudioAll() {
   // 3. 微信公众号
   const wx = p.wechat;
   $('#wechat-title-input').value = wx.title || '';
-  $('#wechat-live-theme').value = wx.theme || 'blue';
+  $('#wechat-live-theme').value = wx.theme || 'warm';
   $('#wechat-html-preview').innerHTML = wx.html || '';
   $('#wechat-cover-headline').value = wx.coverSpec?.headline || wx.title || '';
   $('#wechat-cover-subline').value = wx.coverSpec?.subline || '';
@@ -596,7 +643,7 @@ function renderXhsCardNavAndCanvas() {
   renderXhsCardToCanvas($('#xhs-canvas'), activeCard, {
     themeId: state.xhsThemeId,
     totalCards: cards.length,
-    brandName: $('#studio-brand').value.trim() || '电商通开票SaaS',
+    brandName: $('#studio-brand').value.trim() || '电商通开票',
   });
 }
 
@@ -604,10 +651,11 @@ function redrawWechatCover() {
   const wx = state.studioData?.platforms?.wechat;
   const spec = {
     ...(wx?.coverSpec || {}),
-    headline: $('#wechat-cover-headline').value || wx?.title || '数电票批量开票指南',
+    headline: $('#wechat-cover-headline').value || wx?.title || '多公司多平台聚合开票指南',
     subline: $('#wechat-cover-subline').value || '',
-    brandName: $('#studio-brand').value.trim() || '电商通开票SaaS',
-    theme: $('#wechat-live-theme').value || 'blue',
+    metrics: wx?.coverSpec?.metrics,
+    brandName: $('#studio-brand').value.trim() || '电商通开票',
+    theme: $('#wechat-live-theme').value || 'warm',
   };
   renderWechatCoverToCanvas($('#wechat-cover-canvas'), spec);
 }
@@ -625,7 +673,7 @@ async function exportXhsZip() {
   try {
     const offscreen = document.createElement('canvas');
     const files = [];
-    const brandName = $('#studio-brand').value.trim() || '电商通开票SaaS';
+    const brandName = $('#studio-brand').value.trim() || '电商通开票';
 
     for (let i = 0; i < xhs.cards.length; i++) {
       renderXhsCardToCanvas(offscreen, xhs.cards[i], {
@@ -809,7 +857,7 @@ async function loadStudioProjects() {
       const proj = res.project;
       $('#studio-title').value = proj.title;
       $('#studio-outline').value = proj.outline || '';
-      $('#studio-brand').value = proj.brand_name || '电商通开票SaaS';
+      $('#studio-brand').value = proj.brand_name || '电商通开票';
       state.studioData = {
         platforms: proj.payload,
         audits: proj.audit,
@@ -861,15 +909,17 @@ function renderNgramAnalysis(ngram, rewrittenText) {
   $('#rewrite-highlight-box').innerHTML = html || '暂无输出';
 }
 
-async function runRewrite() {
+async function runRewrite(isVariant = false) {
   const originalText = $('#rewrite-original').value.trim();
   if (originalText.length < 20) {
     toast('请先粘贴至少 20 字的原文，或点击右上角填入示例原文', 'error');
     return;
   }
   const btn = $('#btn-run-rewrite');
+  const varBtn = $('#btn-rewrite-variant');
   btn.disabled = true;
-  btn.textContent = '正在重构并计算 4-gram…';
+  if (varBtn) varBtn.disabled = true;
+  btn.textContent = isVariant ? '正在换一版写法重构…' : '正在重构并计算 4-gram…';
 
   try {
     const res = await api('/api/rewrite/run', {
@@ -879,7 +929,8 @@ async function runRewrite() {
         sourceTitle: $('#rewrite-source-title').value.trim(),
         sourceUrl: $('#rewrite-url-input').value.trim(),
         mode: state.rewriteMode,
-        brandName: $('#studio-brand').value.trim() || '电商通开票SaaS',
+        brandName: $('#studio-brand').value.trim() || '电商通开票',
+        variation: state.rewriteVariation,
       },
     });
     state.lastRewrite = res;
@@ -887,16 +938,54 @@ async function runRewrite() {
     $('#rewrite-suggested-title').value = res.suggestedTitle;
     updateRewriteCharCounters();
     renderNgramAnalysis(res.ngram, res.rewrittenText);
-    toast(`重构完成（${res.modeName}），4-gram 原创度 ${res.ngram.originalityRate}%`, 'success');
+    if (res.fallbackNotice) {
+      toast(res.fallbackNotice, 'info');
+    } else {
+      toast(
+        `${isVariant ? '已换一版写法重构' : '重构完成'}（${res.modeName} · ${res.model}），4-gram 原创度 ${res.ngram.originalityRate}%`,
+        'success'
+      );
+    }
   } catch (err) {
     toast(err.message, 'error');
   } finally {
     btn.disabled = false;
+    if (varBtn) varBtn.disabled = false;
     btn.textContent = '开始洗稿重构';
   }
 }
 
 // -------------------- 模块四：系统设置与 RSS 管理 --------------------
+
+function renderProviderMeta(providerId) {
+  const prov = (state.bootstrap?.providers || []).find((p) => p.id === providerId);
+  const descBox = $('#provider-desc-box');
+  const chipsBox = $('#recommended-model-chips');
+  if (!prov) return;
+
+  if (descBox) {
+    const jsonTag = prov.supportsJsonMode ? ' · 支持结构化双路并行输出' : '';
+    descBox.textContent = `${prov.description || ''}${jsonTag}`;
+  }
+
+  if (chipsBox) {
+    const currentModel = $('#set-llm-model').value.trim();
+    const models = prov.recommendedModels || (prov.defaultModel ? [prov.defaultModel] : []);
+    chipsBox.innerHTML = models
+      .map(
+        (m) =>
+          `<button type="button" class="model-chip ${m === currentModel ? 'active' : ''}" data-model="${escapeHtml(m)}">${escapeHtml(m)}</button>`
+      )
+      .join('');
+
+    chipsBox.querySelectorAll('.model-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        $('#set-llm-model').value = chip.dataset.model;
+        chipsBox.querySelectorAll('.model-chip').forEach((c) => c.classList.toggle('active', c === chip));
+      });
+    });
+  }
+}
 
 function populateSettingsForm(boot) {
   const provSel = $('#set-llm-provider');
@@ -907,12 +996,14 @@ function populateSettingsForm(boot) {
   const s = boot.settings || {};
   const c = boot.configured || {};
 
-  $('#set-brand-name').value = s.brand_name || '电商通开票SaaS';
+  $('#set-brand-name').value = s.brand_name || '电商通开票';
   provSel.value = s.llm_provider || 'local';
-  $('#set-llm-base-url').value = s.llm_base_url || '';
-  $('#set-llm-model').value = s.llm_model || '';
+  const activeProv = (boot.providers || []).find((p) => p.id === provSel.value);
+  $('#set-llm-base-url').value = s.llm_base_url || activeProv?.baseUrl || '';
+  $('#set-llm-model').value = s.llm_model || activeProv?.defaultModel || '';
   $('#set-llm-key').value = '';
   $('#hint-llm-key').textContent = c.llm_api_key ? `已配置 (${s.llm_api_key})，留空保留原值` : '未配置（默认免Key本地引擎）';
+  renderProviderMeta(provSel.value);
 
   $('#set-wecom-webhook').value = '';
   $('#set-wecom-webhook').placeholder = c.wecom_webhook
@@ -1007,7 +1098,7 @@ function bindEvents() {
       toast(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = '立即抓取 RSS';
+      btn.textContent = '立即抓取实时热点';
     }
   });
 
@@ -1015,7 +1106,7 @@ function bindEvents() {
     await api('/api/radar/refresh', { method: 'POST', body: { offline: true } });
     state.selectedRadarIds.clear();
     await loadRadarItems();
-    toast('已刷新电商财税内置保底情报库', 'success');
+    toast('已刷新电商财税官文保底库', 'success');
   });
 
   $('#btn-preview-push').addEventListener('click', refreshPushPreview);
@@ -1032,13 +1123,21 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const preset = STUDIO_PRESETS[btn.dataset.preset];
       if (!preset) return;
+      state.studioVariation = 0;
       $('#studio-title').value = preset.title;
       $('#studio-outline').value = preset.outline;
-      runStudioGenerate();
+      runStudioGenerate(false);
     });
   });
 
-  $('#btn-generate-studio').addEventListener('click', runStudioGenerate);
+  $('#btn-generate-studio').addEventListener('click', () => {
+    state.studioVariation = 0;
+    runStudioGenerate(false);
+  });
+  $('#btn-regenerate-studio-variant')?.addEventListener('click', () => {
+    state.studioVariation += 1;
+    runStudioGenerate(true);
+  });
   $('#btn-run-audit').addEventListener('click', renderCurrentPlatformAudit);
   $('#btn-clean-current').addEventListener('click', cleanCurrentPlatformContent);
   $('#btn-reload-projects').addEventListener('click', loadStudioProjects);
@@ -1094,8 +1193,9 @@ function bindEvents() {
   });
 
   // 微信公众号交互
-  $('#wechat-live-theme').addEventListener('change', async (e) => {
-    const theme = e.target.value;
+  const applyWechatTheme = async (theme) => {
+    $('#studio-wechat-theme').value = theme;
+    $('#wechat-live-theme').value = theme;
     const wx = state.studioData?.platforms?.wechat;
     if (!wx) return;
     wx.theme = theme;
@@ -1103,7 +1203,9 @@ function bindEvents() {
     wx.html = res.html;
     $('#wechat-html-preview').innerHTML = wx.html;
     redrawWechatCover();
-  });
+  };
+  $('#wechat-live-theme').addEventListener('change', (e) => applyWechatTheme(e.target.value));
+  $('#studio-wechat-theme').addEventListener('change', (e) => applyWechatTheme(e.target.value));
   $('#wechat-cover-headline').addEventListener('input', redrawWechatCover);
   $('#wechat-cover-subline').addEventListener('input', redrawWechatCover);
   $('#btn-copy-wechat-rich').addEventListener('click', () => {
@@ -1133,6 +1235,7 @@ function bindEvents() {
 
   // 模块三：洗稿重构交互
   $('#btn-fill-rewrite-sample').addEventListener('click', () => {
+    state.rewriteVariation = 0;
     $('#rewrite-source-title').value = REWRITE_SAMPLE.title;
     $('#rewrite-original').value = REWRITE_SAMPLE.text;
     updateRewriteCharCounters();
@@ -1150,6 +1253,7 @@ function bindEvents() {
     btn.textContent = '抓取中…';
     try {
       const res = await api('/api/rewrite/fetch-url', { method: 'POST', body: { url } });
+      state.rewriteVariation = 0;
       $('#rewrite-source-title').value = res.article.title;
       $('#rewrite-original').value = res.article.content;
       updateRewriteCharCounters();
@@ -1171,7 +1275,14 @@ function bindEvents() {
 
   $('#rewrite-original').addEventListener('input', updateRewriteCharCounters);
   $('#rewrite-output').addEventListener('input', updateRewriteCharCounters);
-  $('#btn-run-rewrite').addEventListener('click', runRewrite);
+  $('#btn-run-rewrite').addEventListener('click', () => {
+    state.rewriteVariation = 0;
+    runRewrite(false);
+  });
+  $('#btn-rewrite-variant')?.addEventListener('click', () => {
+    state.rewriteVariation += 1;
+    runRewrite(true);
+  });
 
   $('#btn-recalc-ngram').addEventListener('click', async () => {
     const originalText = $('#rewrite-original').value.trim();
@@ -1214,10 +1325,11 @@ function bindEvents() {
       .filter((l) => l.length >= 12)
       .slice(0, 4)
       .join('\n');
+    state.studioVariation = 0;
     $('#studio-title').value = title;
     $('#studio-outline').value = bullets;
     switchView('studio');
-    runStudioGenerate();
+    runStudioGenerate(false);
   });
 
   // 模块四：设置页交互
@@ -1226,6 +1338,14 @@ function bindEvents() {
     if (!prov) return;
     $('#set-llm-base-url').value = prov.baseUrl || '';
     $('#set-llm-model').value = prov.defaultModel || '';
+    renderProviderMeta(prov.id);
+  });
+
+  $('#set-llm-model').addEventListener('input', () => {
+    const val = $('#set-llm-model').value.trim();
+    $$('#recommended-model-chips .model-chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.model === val);
+    });
   });
 
   $('#btn-save-settings-llm').addEventListener('click', async () => {
@@ -1240,6 +1360,33 @@ function bindEvents() {
     await api('/api/settings', { method: 'PUT', body: payload });
     await loadBootstrap();
     toast('模型与品牌配置已保存', 'success');
+  });
+
+  $('#btn-test-llm')?.addEventListener('click', async () => {
+    const btn = $('#btn-test-llm');
+    btn.disabled = true;
+    btn.textContent = '正在测试连通性…';
+    try {
+      const res = await api('/api/settings/test-llm', {
+        method: 'POST',
+        body: {
+          provider: $('#set-llm-provider').value,
+          baseUrl: $('#set-llm-base-url').value.trim(),
+          model: $('#set-llm-model').value.trim(),
+          apiKey: $('#set-llm-key').value.trim() || undefined,
+        },
+      });
+      if (res.ok) {
+        toast(res.message || `连通性正常（${res.model}，耗时 ${res.latencyMs}ms）`, 'success');
+      } else {
+        toast(`模型测试未通过：${res.error || '请检查 API Key / 模型名'}`, 'error');
+      }
+    } catch (err) {
+      toast(`测试失败：${err.message}`, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '一键测试模型连通性';
+    }
   });
 
   $('#btn-save-settings-push').addEventListener('click', async () => {

@@ -1,61 +1,85 @@
+import crypto from 'node:crypto';
 import { callChatCompletion, extractJsonObject, resolveLlmConfig } from './llm.mjs';
 import { auditContent, cleanContent } from './compliance.mjs';
 
 /**
- * 五平台一键图文与卡片工坊生成引擎（借鉴 threerocks/article2media 多端适配思想）
- * 支持：小红书 / 抖音（图文+60秒口播） / 微信公众号（全内联style+900x383头图） / 百家号（百度SEO+合规清理） / 搜狐号（财经观察）
- * 既支持 DeepSeek/通义千问/Kimi/豆包/智谱GLM，又内置无 Key 立即可用的电商财税本地引擎
+ * 五平台一键图文与卡片工坊生成引擎 v2
+ * - 新增「电商通暖橙」(warm) 品牌专属暖色调主题并设为默认（与 www.dianshangtong.top 保持一致）
+ * - 远程大模型改为「双路并行结构化生成」（短图文视觉路 + 长文专栏路），彻底解决智谱 GLM 等单次 5 平台超大 JSON 截断与解析失败
+ * - 内置免 Key 本地引擎全面升级为「输入内容驱动型 v2」：自动识别用户问答 FAQ、提及平台、产品卖点、政策文号与自定义提纲，拒绝千篇一律模板套壳
  */
 
 export const WECHAT_THEMES = {
+  warm: {
+    id: 'warm',
+    name: '电商通暖橙（品牌暖调）',
+    primary: '#E0651A',
+    primaryDeep: '#C4520E',
+    primarySoft: '#FDF5EC',
+    border: '#E2D2C0',
+    accent: '#A85E06',
+    text: '#22140D',
+    muted: '#695040',
+    paperBg: '#FFFDF9',
+    tableHeadBg: '#3D2618',
+    stripeBg: '#FAF4EC',
+  },
   blue: {
     id: 'blue',
     name: '财税智库蓝',
     primary: '#1D4ED8',
+    primaryDeep: '#1E40AF',
     primarySoft: '#EFF6FF',
     border: '#BFDBFE',
     accent: '#0F766E',
     text: '#1F2937',
     muted: '#6B7280',
+    paperBg: '#FFFFFF',
     tableHeadBg: '#1E3A8A',
+    stripeBg: '#F9FAFB',
   },
   crimson: {
     id: 'crimson',
     name: '政策研报红',
     primary: '#B91C1C',
+    primaryDeep: '#991B1B',
     primarySoft: '#FEF2F2',
     border: '#FECACA',
     accent: '#9A3412',
     text: '#1F2937',
     muted: '#6B7280',
+    paperBg: '#FFFFFF',
     tableHeadBg: '#991B1B',
+    stripeBg: '#FFF8F8',
   },
   ink: {
     id: 'ink',
     name: '极简商务墨',
     primary: '#111827',
+    primaryDeep: '#030712',
     primarySoft: '#F3F4F6',
     border: '#D1D5DB',
     accent: '#0369A1',
     text: '#1F2937',
     muted: '#6B7280',
+    paperBg: '#FFFFFF',
     tableHeadBg: '#1F2937',
+    stripeBg: '#F9FAFB',
   },
 };
 
 /**
  * 严格约束小红书标题不超过 20 字（按 Unicode 字符数计数）
  */
-export function fitXhsTitle(rawTitle = '', fallback = '电商数电票开票避坑指南') {
+export function fitXhsTitle(rawTitle = '', fallback = '电商财税开票实操指南') {
   const clean = String(rawTitle || fallback)
     .replace(/[\r\n]+/g, ' ')
     .replace(/\s+/g, '')
     .trim();
   const chars = [...clean];
   if (chars.length <= 20) return clean;
-  // 优先去掉冒号/破折号后冗余副标题再截断
   const splitParts = clean.split(/[：:｜|—\-？?！!]/).filter(Boolean);
-  if (splitParts.length > 0 && [...splitParts[0]].length >= 10 && [...splitParts[0]].length <= 20) {
+  if (splitParts.length > 0 && [...splitParts[0]].length >= 8 && [...splitParts[0]].length <= 20) {
     return splitParts[0];
   }
   return chars.slice(0, 19).join('') + '！';
@@ -72,8 +96,8 @@ function escapeHtml(str = '') {
 /**
  * 渲染微信公众号 100% 全内联 style HTML（复制粘贴到 mp.weixin.qq.com 绝不丢失排版）
  */
-export function renderWechatInlineHtml(doc, themeId = 'blue') {
-  const t = WECHAT_THEMES[themeId] || WECHAT_THEMES.blue;
+export function renderWechatInlineHtml(doc, themeId = 'warm') {
+  const t = WECHAT_THEMES[themeId] || WECHAT_THEMES.warm;
   const sectionsHtml = (doc.sections || [])
     .map((sec, idx) => {
       const num = String(idx + 1).padStart(2, '0');
@@ -86,7 +110,7 @@ export function renderWechatInlineHtml(doc, themeId = 'blue') {
 
       const bullets =
         sec.bullets && sec.bullets.length
-          ? `<ul style="margin:10px 0 16px 0;padding:14px 18px 14px 32px;background-color:${t.primarySoft};border-left:4px solid ${t.primary};border-radius:4px;list-style-type:disc;">${sec.bullets
+          ? `<ul style="margin:10px 0 16px 0;padding:14px 18px 14px 32px;background-color:${t.primarySoft};border-left:4px solid ${t.primary};border-radius:6px;list-style-type:disc;">${sec.bullets
               .map(
                 (b) =>
                   `<li style="margin:6px 0;font-size:14.5px;line-height:1.75;color:${t.text};">${escapeHtml(b)}</li>`
@@ -97,8 +121,8 @@ export function renderWechatInlineHtml(doc, themeId = 'blue') {
       return `
         <section style="margin:26px 0 18px 0;">
           <section style="display:flex;align-items:center;margin-bottom:14px;border-bottom:1px solid ${t.border};padding-bottom:8px;">
-            <span style="display:inline-block;background-color:${t.primary};color:#FFFFFF;font-size:12px;font-weight:700;padding:2px 8px;border-radius:3px;margin-right:10px;letter-spacing:1px;">${num}</span>
-            <h2 style="margin:0;font-size:17px;font-weight:700;color:${t.primary};line-height:1.4;">${escapeHtml(sec.heading)}</h2>
+            <span style="display:inline-block;background-color:${t.primary};color:#FFFFFF;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;margin-right:10px;letter-spacing:1px;">${num}</span>
+            <h2 style="margin:0;font-size:17px;font-weight:700;color:${t.primaryDeep || t.primary};line-height:1.4;">${escapeHtml(sec.heading)}</h2>
           </section>
           ${paras}
           ${bullets}
@@ -109,12 +133,12 @@ export function renderWechatInlineHtml(doc, themeId = 'blue') {
 
   const tableRows = (doc.comparisonRows || [])
     .map((row, idx) => {
-      const bg = idx % 2 === 0 ? '#FFFFFF' : '#F9FAFB';
+      const bg = idx % 2 === 0 ? '#FFFFFF' : t.stripeBg || '#F9FAFB';
       return `
         <tr style="background-color:${bg};">
-          <td style="padding:10px 10px;border:1px solid #E5E7EB;font-size:13.5px;font-weight:600;color:${t.text};vertical-align:top;">${escapeHtml(row.dimension)}</td>
-          <td style="padding:10px 10px;border:1px solid #E5E7EB;font-size:13.5px;color:#6B7280;vertical-align:top;">${escapeHtml(row.manual)}</td>
-          <td style="padding:10px 10px;border:1px solid #E5E7EB;font-size:13.5px;color:${t.primary};font-weight:600;vertical-align:top;">${escapeHtml(row.saas)}</td>
+          <td style="padding:10px;border:1px solid ${t.border};font-size:13.5px;font-weight:600;color:${t.text};vertical-align:top;">${escapeHtml(row.dimension)}</td>
+          <td style="padding:10px;border:1px solid ${t.border};font-size:13.5px;color:${t.muted};vertical-align:top;">${escapeHtml(row.manual)}</td>
+          <td style="padding:10px;border:1px solid ${t.border};font-size:13.5px;color:${t.primaryDeep || t.primary};font-weight:600;vertical-align:top;">${escapeHtml(row.saas)}</td>
         </tr>
       `;
     })
@@ -123,13 +147,13 @@ export function renderWechatInlineHtml(doc, themeId = 'blue') {
   const tableHtml = tableRows
     ? `
       <section style="margin:24px 0;">
-        <p style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:${t.text};">📊 人工开票 vs 聚合开票 SaaS 实务对比</p>
-        <table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0;border:1px solid #E5E7EB;">
+        <p style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:${t.text};">📊 ${escapeHtml(doc.tableTitle || '实务模式核心维度对比')}</p>
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0;border:1px solid ${t.border};">
           <thead>
             <tr style="background-color:${t.tableHeadBg};color:#FFFFFF;">
-              <th style="padding:10px;border:1px solid ${t.tableHeadBg};font-size:13.5px;text-align:left;width:24%;color:#FFFFFF;">核心环节</th>
+              <th style="padding:10px;border:1px solid ${t.tableHeadBg};font-size:13.5px;text-align:left;width:24%;color:#FFFFFF;">核心维度</th>
               <th style="padding:10px;border:1px solid ${t.tableHeadBg};font-size:13.5px;text-align:left;width:36%;color:#FFFFFF;">传统人工处理</th>
-              <th style="padding:10px;border:1px solid ${t.tableHeadBg};font-size:13.5px;text-align:left;width:40%;color:#FFFFFF;">${escapeHtml(doc.brandName || '电商开票SaaS')}方案</th>
+              <th style="padding:10px;border:1px solid ${t.tableHeadBg};font-size:13.5px;text-align:left;width:40%;color:#FFFFFF;">${escapeHtml(doc.brandName || '电商通开票')}方案</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
@@ -141,445 +165,674 @@ export function renderWechatInlineHtml(doc, themeId = 'blue') {
   const checklistHtml =
     doc.checklist && doc.checklist.length
       ? `
-      <section style="margin:24px 0;padding:16px 18px;background-color:#F8FAFC;border:1px solid ${t.border};border-radius:6px;">
-        <p style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:${t.primary};">✅ 电商财务本周可落地的自查清单</p>
+      <section style="margin:24px 0;padding:16px 18px;background-color:${t.primarySoft};border:1px solid ${t.border};border-radius:8px;">
+        <p style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:${t.primaryDeep || t.primary};">✅ ${escapeHtml(doc.checklistTitle || '落地执行自查清单')}</p>
         ${doc.checklist
           .map(
             (item, i) =>
-              `<p style="margin:6px 0;font-size:14px;line-height:1.7;color:${t.text};"><span style="color:${t.accent};font-weight:700;margin-right:6px;">${i + 1}.</span>${escapeHtml(item)}</p>`
+              `<p style="margin:6px 0;font-size:14px;line-height:1.7;color:${t.text};"><span style="color:${t.primary};font-weight:700;margin-right:6px;">${i + 1}.</span>${escapeHtml(item)}</p>`
           )
           .join('')}
       </section>
     `
       : '';
 
-  return `<section style="font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;max-width:680px;margin:0 auto;padding:12px 6px;color:${t.text};background-color:#FFFFFF;">
-  <section style="padding:16px 18px;background-color:${t.primarySoft};border-left:4px solid ${t.primary};border-radius:4px;margin-bottom:22px;">
-    <p style="margin:0 0 6px 0;font-size:12px;font-weight:700;color:${t.primary};letter-spacing:1px;">财税实务深度拆解 · ${escapeHtml(doc.brandName || '电商通开票SaaS')}</p>
+  return `<section style="font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;max-width:680px;margin:0 auto;padding:16px 10px;color:${t.text};background-color:${t.paperBg || '#FFFFFF'};">
+  <section style="padding:16px 18px;background-color:${t.primarySoft};border-left:4px solid ${t.primary};border-radius:6px;margin-bottom:22px;">
+    <p style="margin:0 0 6px 0;font-size:12px;font-weight:700;color:${t.primaryDeep || t.primary};letter-spacing:1px;">实战内容拆解 · ${escapeHtml(doc.brandName || '电商通开票')}</p>
     <p style="margin:0;font-size:14.5px;line-height:1.75;color:${t.text};">${escapeHtml(doc.lead || doc.digest || '')}</p>
   </section>
   ${sectionsHtml}
   ${tableHtml}
   ${checklistHtml}
-  <section style="margin-top:26px;padding:14px 16px;border-top:1px dashed #D1D5DB;background-color:#FAFAFA;border-radius:4px;">
-    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.7;color:${t.text};font-weight:600;">${escapeHtml(doc.cta || '觉得这份实操拆解有用，欢迎点个【在看】并转发给财务同事备查。')}</p>
-    <p style="margin:0;font-size:12px;line-height:1.6;color:${t.muted};">免责声明：本文依据现行国家税务总局数电票与增值税公开政策及一线电商财税实操整理，仅供企业合规管理参考，具体申报口径请以主管税务机关要求为准。</p>
+  <section style="margin-top:26px;padding:14px 16px;border-top:1px dashed ${t.border};background-color:${t.stripeBg || '#FAFAFA'};border-radius:6px;">
+    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.7;color:${t.text};font-weight:600;">${escapeHtml(doc.cta || '觉得这篇拆解实用，欢迎点个【在看】并转发给财务和运营同事备查。')}</p>
+    <p style="margin:0;font-size:12px;line-height:1.6;color:${t.muted};">说明：本文结合现行公开财税管理规范与一线电商开票实务整理，供企业数字化管理参考，具体涉税申报口径以主管税务机关要求为准。</p>
   </section>
 </section>`.trim();
 }
 
-/**
- * 识别用户选题所属的电商财税细分场景，驱动本地免 Key 引擎产出高度专业化的实战内容
- */
-function detectDomainScenario(title = '', outline = '') {
-  const text = `${title} ${outline}`;
+// =========================================================================
+// 输入内容深度解析器（彻底告别写死套话，100% 围绕用户输入的标题与提纲生成）
+// =========================================================================
 
-  if (/仅退款|红冲|红字|售后退款/.test(text)) {
-    return {
-      key: 'refund_red_invoice',
-      tag: '仅退款红冲实务',
-      corePain: '买家申请开票后又发起“仅退款”或部分退款，财务不知情导致已开蓝字数电票漏红冲，平白多缴增值税与企业所得税',
-      keyData: '大促期间服饰/日百类目退货及仅退款率常达 25%–45%，单店漏红冲 300 张票即可多缴上万元税款',
-      seoKeywords: [
-        '抖店仅退款怎么红冲发票',
-        '拼多多仅退款已开发票怎么处理',
-        '数电票跨月红冲操作流程',
-        '红字信息确认单怎么开',
-        '电商退款自动红冲开票软件',
-        '电商财务防止多缴增值税方法',
-        '多店铺数电票批量红冲工具',
-        '电商售后退单与开票对账',
-      ],
-      steps: [
-        '核查退单口径：拉取抖店/拼多多/天猫近 30 天“售后成功/仅退款”订单明细，与已开蓝票表按订单号做 VLOOKUP 或系统自动匹配。',
-        '区分当月与跨月：数电票不支持传统“作废”，无论当月还是跨月，只要已完成交付或入账，一律通过开具红字信息确认单后开具红字数电票冲减销项。',
-        '固化售后联动机制：在开票 SaaS 中开启“订单退款自动拦截待开票 + 已开票自动发起红冲确认”规则，彻底避免人工漏看。',
-      ],
-      comparisonRows: [
-        {
-          dimension: '退单发现时效',
-          manual: '月底导出平台表格手工比对，往往滞后 15–30 天甚至漏查',
-          saas: 'API 实时监听抖店/拼多多退款状态，分钟级推送待红冲清单',
-        },
-        {
-          dimension: '红冲操作效率',
-          manual: '逐笔登录电子税务局填红字信息确认单，百张票耗时半天',
-          saas: '一键勾选批量发起红字确认单并自动开具红字数电票',
-        },
-        {
-          dimension: '多缴税风险',
-          manual: '容易漏冲部分退款差额，造成账面收入虚高、白白多缴税',
-          saas: '蓝票/红票/订单实收金额三向自动对账，误差率趋近于零',
-        },
-      ],
-      checklist: [
-        '导出一份上月“已开蓝票但订单已退款”的差异清单，优先处理大额退单。',
-        '确认消费者取得的是否为个人抬头普票（个人抬头无需对方确认，可直接全额或部分红冲）。',
-        '对企业抬头专票/普票，留意电子税务局 72 小时购方确认规则，避免超期作废重填。',
-        '将“订单确认收货满 7 天后再自动开票”写入店铺开票策略，从源头减少无效红冲。',
-      ],
-    };
+const KNOWN_PLATFORMS = [
+  '天猫',
+  '淘宝',
+  '京东',
+  '拼多多',
+  '抖音',
+  '抖店',
+  '小红书',
+  '得物',
+  '快手',
+  '视频号',
+  '1688',
+  '淘工厂',
+  '唯品会',
+  '亚马逊',
+];
+
+function parseUserOutline(outline = '') {
+  const lines = String(outline || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 2);
+
+  const items = [];
+  for (const rawLine of lines) {
+    const cleaned = rawLine.replace(/^[\s\-*•\d.、)）]+/, '').trim();
+    if (!cleaned) continue;
+
+    // 识别问答形态：「可聚合多平台吗？答：可以...」或「问：... 答：...」
+    const qaMatch = cleaned.match(/^(?:问[:：]?\s*)?(.+?[？?])\s*(?:答[:：]?\s*)(.+)$/);
+    if (qaMatch) {
+      const q = qaMatch[1].trim();
+      const a = qaMatch[2].trim();
+      items.push({
+        kind: 'qa',
+        question: q,
+        answer: a,
+        shortLabel: q.replace(/[？?吗呢么]+$/g, '').replace(/^(可以|可|能否|是否|怎么|如何)/, '').trim() || q.slice(0, 12),
+        raw: cleaned,
+      });
+      continue;
+    }
+
+    // 识别「要点标题：详细说明」形态
+    const kvMatch = cleaned.match(/^([^：:]{2,18})[：:]\s*(.{4,})$/);
+    if (kvMatch) {
+      items.push({
+        kind: 'point',
+        heading: kvMatch[1].trim(),
+        detail: kvMatch[2].trim(),
+        shortLabel: kvMatch[1].trim(),
+        raw: cleaned,
+      });
+      continue;
+    }
+
+    items.push({
+      kind: 'point',
+      heading: cleaned.slice(0, 16),
+      detail: cleaned,
+      shortLabel: cleaned.slice(0, 14),
+      raw: cleaned,
+    });
   }
+  return items.slice(0, 8);
+}
 
-  if (/500万|临界点|小规模|一般纳税人/.test(text)) {
-    return {
-      key: 'threshold_500w',
-      tag: '500万临界点预警',
-      corePain: '连续 12 个月累计应税销售额不知不觉突破 500 万，被强制登记为一般纳税人，而供应链无票采购导致进项严重不足，税负从 1% 骤增至 13% 口径',
-      keyData: '连续 12 个月并非按自然年清零，而是滚动累计计算（含开票收入 + 未开票收入 + 稽查查补销售额）',
-      seoKeywords: [
-        '小规模纳税人500万临界点怎么算',
-        '电商销售额超过500万强制转一般纳税人怎么办',
-        '连续12个月500万滚动计算规则',
-        '电商多店铺主体分流合规方案',
-        '金税四期电商未开票收入申报',
-        '电商小规模转一般纳税人进项缺口',
-        '电商多主体聚合开票软件',
-        '抖店拼多多销售额超500万预警',
-      ],
-      steps: [
-        '算清滚动 12 个月口径：把过去 11 个月已申报销售额加上本月预计 GMV（含未开票收入），而不是只看当年 1 月起的数字。',
-        '提前在 420–450 万设置预警线：评估上游供应商能否提供 13% 专票；若拿不到足够进项票，提前规划第二合规业务主体并确保业务流、资金流、货物流独立。',
-        '多主体统一管控开票：通过聚合开票 SaaS 在同一后台绑定多家主体的店铺与税号，实时盯紧每个主体的滚动销售额进度条，避免误超线。',
-      ],
-      comparisonRows: [
-        {
-          dimension: '500万进度监控',
-          manual: '财务靠 Excel 月底补算，发现超标时往往已经触发税务通知',
-          saas: '看板实时汇总多店订单与开票额，达 80%/90% 阈值企微自动预警',
-        },
-        {
-          dimension: '多主体开票切换',
-          manual: '频繁切换不同税号登录电子税务局，极易开错主体抬头',
-          saas: '店铺与主体税号自动路由绑定，订单自动归集到对应主体开票',
-        },
-        {
-          dimension: '未开票收入核算',
-          manual: '平台流水、退款、刷单补贴混在一起，申报基数难说清',
-          saas: '自动剔除退款订单，精准输出已开票与未开票收入对账表',
-        },
-      ],
-      checklist: [
-        '立即拉出近 12 个月增值税申报表累计应税销售额，核对距 500 万还剩多少安全空间。',
-        '盘点前 10 大供应商的开票能力，测算转一般纳税人后的实际增值税税负率。',
-        '严禁简单注册“空壳主体”做无实质拆分，多主体务必保证店铺主体、货权、员工与公户收款独立。',
-        '建立每月 5 号与 20 号两次滚动额度复盘机制，大促前单独做爆单压力测试。',
-      ],
-    };
-  }
+function analyzeUserBrief(title = '', outline = '') {
+  const cleanTitle = String(title || '').trim() || '电商多平台多主体聚合开票实务';
+  const combined = `${cleanTitle}\n${outline}`;
+  const parsedItems = parseUserOutline(outline);
+  const qaItems = parsedItems.filter((x) => x.kind === 'qa');
+  const isQaFocused = qaItems.length >= 2 || (qaItems.length >= 1 && qaItems.length >= parsedItems.length / 2);
 
-  if (/金税四期|稽查|未开票|私户|无票采购|成本票/.test(text)) {
-    return {
-      key: 'golden_tax_4',
-      tag: '金税四期合规实战',
-      corePain: '误以为“买家不要票就不用报税”或长期用个人卡收取货款，导致平台申报数据、资金流水与增值税申报表严重倒挂，触发税务预警约谈',
-      keyData: '金税四期实现税务、银行、工商、电商平台涉税数据多维交叉比对，长期零申报或开票额远低于平台回款最易亮红灯',
-      seoKeywords: [
-        '金税四期电商查账重点有哪些',
-        '电商未开票收入怎么申报最合规',
-        '电商私户收款税务风险怎么化解',
-        '抖店无票采购缺少成本票怎么办',
-        '电商平台涉税信息报送应对',
-        '电商企业业财一体化对账软件',
-        '数电票四流合一财务规范',
-        '直播电商财税合规自查清单',
-      ],
-      steps: [
-        '理顺平台回款与公户入账：逐步停止个人微信/支付宝直接收取店铺提现，将主流平台提现账户切换至对公户，按真实净收款入账。',
-        '规范未开票收入台账：买家未索要发票的真实成交同样属于应税收入，每月按“成交实收 - 退款 - 已开蓝票”准确填报未开票收入，后续买家补开票时再做负数冲减。',
-        '补齐进项与电子归档：要求核心供应商开具合规数电专票/普票，并同步留存 XML 源文件与物流签收单，形成完整四流合一证据链。',
-      ],
-      comparisonRows: [
-        {
-          dimension: '未开票收入核对',
-          manual: '手工整理多平台账单与发票台账，耗时长且口径容易前后打架',
-          saas: '自动拉取各平台实收订单并匹配开票记录，一键导出未开票明细',
-        },
-        {
-          dimension: '后期买家补票冲减',
-          manual: '买家隔月补票极易重复确认收入，导致同一笔单缴两次税',
-          saas: '自动标记历史已报未开票订单，补开蓝票时清晰提示冲减额',
-        },
-        {
-          dimension: '数电票XML归档',
-          manual: '只下载 PDF 发给客户，稽查抽查时缺失法定 XML 电子源文件',
-          saas: '开票即自动云端同步留存 XML/PDF/OFD 全版式电子档案',
-        },
-      ],
-      checklist: [
-        '检查近 6 个月增值税申报表“未开票收入”栏是否长期为 0 而店铺销量不低。',
-        '核对店铺提现银行卡是否为企业对公账户，杜绝公私混用。',
-        '整理达人佣金、平台技术服务费、千川/直通车投流发票，确保合法税前扣除。',
-        '建立月度“平台账单—公户流水—数电票台账”三方对账制度。',
-      ],
-    };
-  }
+  const platforms = KNOWN_PLATFORMS.filter((p) => combined.includes(p));
+  const docNoMatch = combined.match(/([\u4e00-\u9fa5]{1,10}(?:公告|函|税|发|财)?[〔\[（(]20\d{2}[〕\]）)][\d第]+号)/);
+  const docNo = docNoMatch ? docNoMatch[1] : '';
+  const numbers = [...new Set(combined.match(/\d+(?:\.\d+)?\s*(?:万|亿|%|小时|天|家|个|张|单|元|秒|倍)/g) || [])].slice(0, 5);
 
-  // 默认：数电票 / 抖店拼多多多店铺批量开票与额度管理
+  // 识别细分主题（仅用于精准补充专业维度，绝不覆盖用户自己的主题与提纲！）
+  let domainType = 'general_invoicing';
+  if (isQaFocused) domainType = 'product_qa';
+  else if (/仅退款|红冲|红字|退货退款/.test(combined)) domainType = 'refund_red';
+  else if (/500万|临界点|小规模|一般纳税人/.test(combined)) domainType = 'threshold_500w';
+  else if (/进出口|跨境|出口退税|保税|综合实验区|海关/.test(combined)) domainType = 'cross_border_policy';
+  else if (/稽查|补缴|滞纳金|未开票|私户|虚开|风险/.test(combined)) domainType = 'audit_compliance';
+  else if (/多平台|多主体|合并开票|聚合开票|中间号|不掉线/.test(combined)) domainType = 'multi_platform_saas';
+  else if (/公告|通知|政策|税务总局|财政部/.test(combined)) domainType = 'policy_notice';
+
+  const hashSeed = crypto.createHash('md5').update(combined).digest()[0];
+
+  const contextLabelMap = {
+    product_qa: platforms.length ? `${platforms.join('、')}等电商渠道` : '多平台多主体电商业务',
+    refund_red: platforms.length ? `${platforms.join('、')}售后退款场景` : '抖店/拼多多等电商售后场景',
+    threshold_500w: '小规模多店铺电商主体经营',
+    cross_border_policy: '进出口贸易与跨境电商财税实务',
+    audit_compliance: '企业财税合规排查与账票管理',
+    multi_platform_saas: platforms.length ? `${platforms.join('、')}多平台经营` : '多平台多主体聚合开票场景',
+    policy_notice: '最新财税新政执行与财务核算',
+    general_invoicing: platforms.length ? `${platforms.join('、')}店铺开票管理` : '电商财务数电票管理',
+  };
+
   return {
-    key: 'etax_batch_invoicing',
-    tag: '数电票批量开票提效',
-    corePain: '同时运营抖店、拼多多、淘宝天猫等多个店铺，大促爆单后买家开票申请蜂拥而至，财务手动复制粘贴抬头、盯授信额度、逐单上传回传，不仅熬夜加班还频频超时扣店铺体验分',
-    keyData: '传统人工每小时仅能核对开具 40–60 张数电票，大促单日 3,000+ 申请单往往积压 3–5 天，极易触发平台延迟开票赔付',
-    seoKeywords: [
-      '抖店拼多多批量开具数电票软件',
-      '电商多店铺聚合自动开票SaaS',
-      '数电票授信额度不足怎么临时调额',
-      '电商大促自动开票回传平台',
-      '淘宝天猫抖店统一开票工具',
-      '数电票XML版式文件自动归档',
-      '电商财务减少人工开票成本方案',
-      '乐企直连与电商ERP自动开票',
-    ],
-    steps: [
-      '大促前 7 天体检数电票授信额度：结合历史大促 GMV 与索票率，提前在电子税务局核对可用额度并申请临时调额，防止高峰期断票。',
-      '打通多平台订单与开票规则：将抖店、拼多多、天猫、视频号小店接入聚合开票 SaaS，配置“确认收货自动开票 / 买家申请秒级响应 / 异常抬头自动拦截”。',
-      '自动化回传与 XML 归档：数电票开具完成后自动回传平台订单页并短信/邮件触达买家，同时后台沉淀 XML+PDF 电子会计档案。',
-    ],
-    comparisonRows: [
-      {
-        dimension: '多店铺开票效率',
-        manual: '逐个登录平台后台复制抬头再到税局录票，日均上限约 400 张',
-        saas: '多平台订单统一汇总，支持千单级批量开具，3 分钟处理 1,000+ 申请',
-      },
-      {
-        dimension: '平台履约时效',
-        manual: '大促积压易超时，面临平台体验分扣分与延迟开票赔付',
-        saas: '7×24 小时自动抓取与回传，买家申请后分钟级拿到电子发票',
-      },
-      {
-        dimension: '额度与红冲风控',
-        manual: '人工盯额度滞后，遇仅退款常忘记同步红冲已开蓝票',
-        saas: '额度不足提前预警 + 售后退款自动联动红冲，闭环降错',
-      },
-    ],
-    checklist: [
-      '盘点当前所有店铺的日均索票量与大促峰值，核算人工录票隐性工时成本。',
-      '检查数电票当前授信额度余额，大促前预留至少 1.5 倍峰值安全垫。',
-      '统一梳理商品税收分类编码（简称）模板，避免财务手选错税率或类目。',
-      '开启数电票 XML 源文件自动归档，满足最新电子会计档案留存要求。',
-    ],
+    cleanTitle,
+    parsedItems,
+    qaItems,
+    isQaFocused,
+    platforms,
+    platformText: platforms.length ? platforms.join('、') : contextLabelMap[domainType] || '电商财务开票实务',
+    contextLabel: contextLabelMap[domainType] || '电商财税实务',
+    docNo,
+    numbers,
+    domainType,
+    hashSeed,
   };
 }
 
-function parseOutlineBullets(outline = '') {
-  return String(outline || '')
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^[\s\-*•\d.、)）]+/, '').trim())
-    .filter((line) => line.length >= 2)
-    .slice(0, 6);
+function buildDynamicComparisonRows(brief, brandName) {
+  const rows = [];
+  const text = `${brief.cleanTitle} ${brief.parsedItems.map((x) => x.raw).join(' ')}`;
+
+  if (/多平台|天猫|淘宝|京东|拼多多|抖音|小红书|得物/.test(text)) {
+    rows.push({
+      dimension: '多平台订单归集',
+      manual: `财务需逐个登录${brief.platforms.slice(0, 4).join('/') || '各电商'}后台导出表格、人工粘贴抬头`,
+      saas: `官方接口统一接入${brief.platformText}，全渠道开票申请自动汇聚同一队列`,
+    });
+  }
+  if (/多主体|多公司|中间号|不掉线|税号/.test(text)) {
+    rows.push({
+      dimension: '多主体与在线稳定',
+      manual: '多家公司税号频繁切换、反复人脸/短信验证，人走号掉无法连续作业',
+      saas: '一套后台绑定多主体税号，支持中间号保持 24 小时在线不掉线，自动按店铺路由开票主体',
+    });
+  }
+  if (/合并开票|拆分|超限额|组合装/.test(text)) {
+    rows.push({
+      dimension: '合并/拆分灵活开票',
+      manual: '同一买家多笔订单或超额订单需手工计算汇总/拆单，极易算错税额',
+      saas: '支持关联多笔订单一键合并开票及超单张限额自动拆分，价税精准匹配',
+    });
+  }
+  if (/仅退款|红冲|红字|售后/.test(text)) {
+    rows.push({
+      dimension: '售后退款红冲闭环',
+      manual: '月底才核对退款表，已开蓝票漏红冲导致平白多缴增值税',
+      saas: '实时监听全额/部分退款状态，自动关联原蓝票发起红字确认单与红冲重开',
+    });
+  }
+  if (/500万|临界点|小规模|一般纳税人/.test(text)) {
+    rows.push({
+      dimension: '500万滚动阈值监控',
+      manual: '靠 Excel 月底补算，超标收到税务通知时已措手不及',
+      saas: '多主体滚动 12 个月开票与未开票总额实时看板，达预警线自动推送企微',
+    });
+  }
+  if (/进出口|跨境|出口退税|海关|政策|公告/.test(text) && rows.length < 3) {
+    rows.push({
+      dimension: '新政口径快速适配',
+      manual: '税率、税收分类编码与备注栏规则靠人工记忆，政策微调易整批开错',
+      saas: '统一维护商品税编与政策规则模板，新口径一次配置即可全店铺同步生效',
+    });
+  }
+
+  // 若输入要点较少，补足至 3 行紧扣主题的对比
+  const defaults = [
+    {
+      dimension: '开票与回传时效',
+      manual: '大促爆单人工逐笔开具再下载 PDF 手动上传，易超时扣店铺体验分',
+      saas: `${brandName}支持规则自动秒开并即时回传平台订单页与买家邮箱，杜绝超时赔付`,
+    },
+    {
+      dimension: '票税台账与XML归档',
+      manual: '发票与订单分散在各店铺，只存 PDF 缺少法定 XML 源文件，月末对账耗时数天',
+      saas: '开票即自动留存 XML/PDF 双版式电子档案，按主体/店铺一键导出月度票税报表',
+    },
+    {
+      dimension: '异常与合规拦截',
+      manual: '抬头缺失、税号有误、价保差额全靠肉眼排查，错开后红冲返工成本高',
+      saas: '开票前自动校验抬头、金额与售后状态，异常单自动标出拦截审核',
+    },
+  ];
+
+  for (const d of defaults) {
+    if (rows.length >= 3) break;
+    rows.push(d);
+  }
+  return rows.slice(0, 4);
+}
+
+function buildDynamicSeoKeywords(brief, brandName) {
+  const kws = [];
+  const t = brief.cleanTitle.replace(/[？?！!。，,：:]/g, '');
+  if (t.length >= 4 && t.length <= 22) kws.push(t);
+
+  for (const qa of brief.qaItems) {
+    const cleanQ = qa.question.replace(/[？?]/g, '');
+    if (cleanQ.length >= 4) kws.push(`${brief.cleanTitle.slice(0, 8)}${cleanQ}`.slice(0, 22));
+  }
+  if (brief.platforms.length >= 2) {
+    kws.push(`${brief.platforms.slice(0, 3).join('')}聚合自动开票软件`);
+  }
+  if (/多主体|中间号|不掉线/.test(`${brief.cleanTitle} ${brief.parsedItems.map((x) => x.raw).join('')}`)) {
+    kws.push('多主体电商开票中间号24小时不掉线');
+    kws.push('多公司多店铺统一开具数电票工具');
+  }
+  if (/合并开票/.test(`${brief.cleanTitle} ${brief.parsedItems.map((x) => x.raw).join('')}`)) {
+    kws.push('电商多笔订单怎么合并开具数电发票');
+  }
+  if (/仅退款|红冲/.test(`${brief.cleanTitle} ${brief.parsedItems.map((x) => x.raw).join('')}`)) {
+    kws.push('抖店拼多多仅退款已开蓝票怎么红冲');
+  }
+  if (/500万|小规模/.test(`${brief.cleanTitle} ${brief.parsedItems.map((x) => x.raw).join('')}`)) {
+    kws.push('小规模纳税人500万临界点滚动计算与预警');
+  }
+  if (brief.docNo) {
+    kws.push(`${brief.docNo}政策解读与电商影响`);
+  }
+
+  const fallbackPool = [
+    `${brandName}多平台数电票自动开具`,
+    '电商多店铺聚合开票SaaS怎么选',
+    '数电发票自动上传平台防超时赔付',
+    '电商财务售后退款自动红冲系统',
+    '电商企业业财一体化电子档案XML归档',
+    '多平台网店批量开票软件推荐',
+  ];
+  for (const f of fallbackPool) {
+    if (kws.length >= 8) break;
+    if (!kws.includes(f)) kws.push(f);
+  }
+  return [...new Set(kws)].slice(0, 8);
+}
+
+function getToneProfile(tone = '专业实战', variant = 0) {
+  const map = {
+    犀利避坑: {
+      xhsOpeners: [
+        '别再被旧办法坑惨了！关于「{TITLE}」，这篇直接把底层逻辑和实操答案摊开讲透👇',
+        '做多店电商最怕在这事上踩雷！围绕「{TITLE}」，一次性把老板和财务最关心的硬核问题答明白💥',
+      ],
+      dyHook: '做多平台电商的老板先停 3 秒！关于「{TITLE}」，如果你还在靠财务手工硬扛，下面这几条实操答案能直接帮你省掉大半人工和冤枉钱！',
+      wechatBadge: '犀利避坑实录',
+    },
+    大白话科普: {
+      xhsOpeners: [
+        '不讲晦涩术语，3 分钟用大白话把「{TITLE}」讲得明明白白，财务和运营都能直接看懂📌',
+        '好多商家私下反复问「{TITLE}」到底怎么落地，今天直接整理成一看就懂的白话清单👇',
+      ],
+      dyHook: '今天不绕弯子，60 秒用大白话把「{TITLE}」讲透，不管你是刚起步还是十几个店铺的团队，听完直接能对照落地！',
+      wechatBadge: '白话实务科普',
+    },
+    爆款种草: {
+      xhsOpeners: [
+        '财务准点下班的秘密藏不住了！围绕「{TITLE}」，这套真实跑通的实操方案建议直接收藏✨',
+        '大促爆单居然不用财务熬通宵？把「{TITLE}」里的这几个关键能力吃透，人效直接翻倍🚀',
+      ],
+      dyHook: '同样是大促日均几百上千单，为什么别人家财务准点下班？秘密就藏在「{TITLE}」这几个关键动作里！',
+      wechatBadge: '提效种草实测',
+    },
+    专业实战: {
+      xhsOpeners: [
+        '一线电商财税实务拆解：围绕「{TITLE}」，把核心要点、选型标准和落地细节一次理清📋',
+        '写给电商财务与老板的实操参考：「{TITLE}」常见高频疑问与标准化落地方案整理好了👇',
+      ],
+      dyHook: '多店铺经营进入精细化阶段，「{TITLE}」已经不是可选项而是必答题。用 60 秒帮你把核心要点和落地路径一次理顺！',
+      wechatBadge: '深度实务拆解',
+    },
+  };
+  const cfg = map[tone] || map['专业实战'];
+  return {
+    xhsOpener: cfg.xhsOpeners[variant % cfg.xhsOpeners.length],
+    dyHook: cfg.dyHook,
+    wechatBadge: cfg.wechatBadge,
+  };
 }
 
 /**
- * 本地免 Key 引擎：根据标题、提纲、受众与品牌生成五平台高质量实战内容
+ * 本地免 Key 智能引擎 v2：100% 围绕用户输入的标题、问答/提纲要点、提及平台与语调动态生成五平台差异化内容
  */
 function buildLocalFivePlatformOutput({
   title,
   outline = '',
   audience = '电商老板与财务主管',
   tone = '专业实战',
-  brandName = '电商通开票SaaS',
-  wechatTheme = 'blue',
+  brandName = '电商通开票',
+  wechatTheme = 'warm',
+  variation = 0,
 }) {
-  const cleanTitle = (title || '抖店拼多多大促数电票批量开票与合规避坑指南').trim();
-  const userPoints = parseOutlineBullets(outline);
-  const scenario = detectDomainScenario(cleanTitle, outline);
+  const brief = analyzeUserBrief(title, outline);
+  const variantIdx = (brief.hashSeed + Number(variation || 0)) % 4;
+  const toneCfg = getToneProfile(tone, variantIdx);
+  const comparisonRows = buildDynamicComparisonRows(brief, brandName);
+  const seoKeywords = buildDynamicSeoKeywords(brief, brandName);
 
-  const mergedSteps =
-    userPoints.length >= 2
-      ? userPoints.slice(0, 4).map((pt, i) => `第${i + 1}步：${pt}`)
-      : scenario.steps;
+  // 为用户提纲里的每一条要点构造自然展开段落
+  const expandedPoints =
+    brief.parsedItems.length > 0
+      ? brief.parsedItems.map((item) => {
+          if (item.kind === 'qa') {
+            return {
+              heading: item.question,
+              short: item.shortLabel,
+              body: `${item.answer}。在实际多店作业中，这意味着财务无需再手工反复切后台或逐单搬运，直接在同一工作台内即可完成标准化流转与合规留痕。`,
+              concise: `${item.question} → ${item.answer}`,
+            };
+          }
+          return {
+            heading: item.heading,
+            short: item.shortLabel,
+            body: `${item.detail}。建议将这一要求固化为店铺日常 SOP，并在大促高峰前完成规则校验，避免人工遗漏引发平台扣分或涉税误差。`,
+            concise: item.raw,
+          };
+        })
+      : [
+          {
+            heading: `理清「${brief.cleanTitle}」核心业务口径`,
+            short: '核清核心口径',
+            body: `结合${brief.platformText}等店铺的实际订单流与开票要求，先把主体归属、票种税率与售后退款规则拉齐，避免财务与运营各算各的账。`,
+            concise: `核清「${brief.cleanTitle}」的平台规则、税编口径与售后联动要求`,
+          },
+          {
+            heading: '打通订单到数电票自动化流转',
+            short: '全链路自动开票',
+            body: `依托${brandName}将多平台开票申请自动汇聚，按店铺路由对应公司税号，支持规则自动开具与即时回传，告别人工逐笔复制粘贴。`,
+            concise: `用${brandName}实现多平台订单归集、自动开具与结果自动上传`,
+          },
+          {
+            heading: '建立售后红冲与月度票税台账防线',
+            short: '红冲与台账闭环',
+            body: '针对仅退款、部分退款和换货补差场景建立自动红冲联动，同时云端留存法定 XML/PDF 电子发票档案，月末一键导出对账报表。',
+            concise: '售后退款自动联动红冲，同步留存 XML 电子档案便于月度对账',
+          },
+        ];
 
-  // ---------- 1. 小红书（≤20字标题 + 5张 1080x1440 Canvas 卡片蓝图） ----------
-  const xhsTitle = fitXhsTitle(cleanTitle, `电商财务必看：${scenario.tag}避坑`);
+  // ---------- 1. 小红书（严格 ≤20字标题 + 内容定制化正文 + 动态 5 张 1080×1440 Canvas 卡片） ----------
+  let rawXhsTitle = brief.cleanTitle;
+  if ([...brief.cleanTitle].length <= 10) {
+    rawXhsTitle = brief.isQaFocused
+      ? `${brief.cleanTitle}必看${brief.qaItems.length}问！一篇讲透`
+      : `${brief.cleanTitle}实操干货，${audience.slice(0, 4)}必看`;
+  }
+  const xhsTitle = fitXhsTitle(rawXhsTitle, `${brief.cleanTitle.slice(0, 14)}避坑指南`);
+
+  const xhsDomainTipMap = {
+    product_qa: [
+      `💡 选型实操贴士：对接【${brandName}】前，先把上面 ${brief.qaItems.length || 3} 个核心问答拿去对照自家店铺体量，重点核验${brief.platforms.slice(0, 3).join('/') || '多平台'}自动归集与稳定在线体验。`,
+      `📌 建议直接存图备用！你家目前运营几个平台、最看重哪一项开票能力？评论区留言一起交流👇`,
+    ],
+    refund_red: [
+      `💡 防多缴税关键动作：每周必核“已开蓝票 + 售后仅退款”交叉表，或接入【${brandName}】实时监听退单自动触发红字确认单，彻底堵住人工漏冲。`,
+      `📌 财务姐妹赶紧收藏！你们大促后仅退款红冲都是手工翻表还是系统自动冲？评论区说说👇`,
+    ],
+    threshold_500w: [
+      `💡 提前避坑提醒：别等突破 500 万红线才临时找进项！430 万左右就用【${brandName}】把多主体滚动 12 个月销售额实时盯起来，从容规划主体与进项结构。`,
+      `📌 建议先点赞转发给老板！你们现在离 500 万临界点还剩多少空间？欢迎聊聊真实困扰👇`,
+    ],
+    cross_border_policy: [
+      `💡 跨境财务落地提示：新政口径变动最怕业务按老税率报价、账房按新规则补税；提前把报关单证、SKU 税编与【${brandName}】内销数电票规则对齐最省心。`,
+      `📌 做进出口和跨境电商的财务建议存下对照！这次政策调整对你们哪类货品影响最大？评论区交流👇`,
+    ],
+    audit_compliance: [
+      `💡 守住利润底线：事后补税与滞纳费用代价太高，趁早用【${brandName}】把订单流、收款流与数电票 XML 档案四流对齐，让账面随时经得起核查。`,
+      `📌 建议转发给合伙人和财务主管花 3 分钟自查！大家平时最怕查哪块账务细节？评论区聊聊👇`,
+    ],
+    policy_notice: [
+      `💡 新政落地要点：把官方口径拆解成日常开票与申报检查项，借助【${brandName}】一次同步商品税编与电子台账规则，避免全店沿用旧标准出错。`,
+      `📌 赶紧收藏这份新政笔记！关于「${brief.cleanTitle.slice(0, 14)}」还有哪条细则拿不准？留言拆解👇`,
+    ],
+    multi_platform_saas: [
+      `💡 提效落地参考：多店运营最耗人力的就是反复切后台与手工传票，用【${brandName}】统一承接订单聚合、自动开票回传与售后红冲，财务人效立竿见影。`,
+      `📌 收藏起来选型对照不踩坑！你们现在每天人工开票要花几小时？评论区晒一下👇`,
+    ],
+    general_invoicing: [
+      `💡 实务提效建议：围绕「${expandedPoints[0]?.short || brief.cleanTitle.slice(0, 10)}」，建议把高频重复动作交给【${brandName}】按规则自动跑通，财务只盯异常复核。`,
+      `📌 建议先赞藏备用，月底结账前翻出来核对一遍！你们在「${brief.cleanTitle.slice(0, 12)}」上遇到过哪些卡点？评论区聊👇`,
+    ],
+  };
+  const [xhsTip, xhsCta] =
+    xhsDomainTipMap[brief.domainType] || xhsDomainTipMap.general_invoicing;
+
   const xhsBodyLines = [
-    `做电商财务这几年，大促一过最头疼的根本不是算提成，而是「${scenario.tag}」💥`,
+    toneCfg.xhsOpener.replace('{TITLE}', brief.cleanTitle),
     '',
-    `很多${audience}还在硬扛：${scenario.corePain}。`,
-    `实务数据参考：${scenario.keyData}。`,
+    ...(brief.isQaFocused
+      ? [
+          `很多${audience}在评估「${brief.cleanTitle}」时，最常卡在下面这 ${brief.qaItems.length} 个核心问题上：`,
+          '',
+          ...brief.qaItems.flatMap((qa, i) => [
+            `${['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'][i] || '🔹'} 问：${qa.question}`,
+            `✅ 答：${qa.answer}`,
+            '',
+          ]),
+        ]
+      : [
+          `针对「${brief.cleanTitle}」，结合${brief.contextLabel}一线经验，整理出可直接对照落地的重点：`,
+          '',
+          ...expandedPoints.slice(0, 5).map(
+            (pt, i) => `${['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'][i] || '✅'} ${pt.concise}`
+          ),
+          '',
+        ]),
+    xhsTip,
     '',
-    `整理了一套直接能抄作业的实操动作👇`,
-    ...mergedSteps.map((s, i) => `${['1️⃣', '2️⃣', '3️⃣', '4️⃣'][i] || '✅'} ${s}`),
-    '',
-    `💡 提效小建议：店铺超过 2 家、月开票超过 300 张的团队，建议尽早把抖店/拼多多/天猫订单接到像【${brandName}】这样的聚合开票工具里，订单自动同步、数电票批量开具、售后退款联动红冲，省下来的工时够财务早下班两小时。`,
-    '',
-    `📌 建议先点赞收藏，月底结账和大促前照着第 5 张图逐项自查！你们店目前每天要开多少张票？评论区聊聊👇`,
+    xhsCta,
   ];
+
   const xhsTags = [
-    '#电商财务',
+    ...(brief.domainType === 'cross_border_policy' ? ['#跨境财税', '#进出口政策'] : ['#电商开票', '#电商财务']),
     '#数电票',
-    '#电商开票',
-    '#金税四期',
-    '#抖店运营',
-    '#拼多多商家',
+    ...(brief.platforms.slice(0, 3).map((p) => `#${p}商家`)),
+    `#${brandName.replace(/\s+/g, '')}`,
     '#财税合规',
-  ];
+  ].slice(0, 8);
+
+  // 动态卡片高亮标签（严格从用户输入提炼！）
+  const coverHighlights = expandedPoints.slice(0, 3).map((pt) => {
+    const label = pt.kind === 'qa' ? pt.short : pt.heading;
+    return String(label || pt.short).slice(0, 18);
+  });
+  while (coverHighlights.length < 3) {
+    coverHighlights.push(['多平台自动归集', '合规降本提效', '人工vs系统对比'][coverHighlights.length]);
+  }
+
+  const checklistItems = [
+    `核对当前运营的${brief.platformText}店铺，统计每月人工开票、上传和查退款的真实工时。`,
+    ...(brief.qaItems.length
+      ? brief.qaItems.slice(0, 2).map((q) => `选型核验项：确认系统是否原生支持「${q.shortLabel}」（${q.answer.slice(0, 28)}）。`)
+      : expandedPoints.slice(0, 2).map((p) => `落地核查项：${p.concise.slice(0, 42)}。`)),
+    '大促与月底结账前核查数电票授信额度余额，并开启 XML + PDF 双格式电子档案自动留存。',
+  ].slice(0, 4);
 
   const xhsCards = [
     {
       index: 1,
       type: 'cover',
-      badge: `${scenario.tag} · 实战手册`,
+      badge: `${brief.isQaFocused ? '高频答疑' : toneCfg.wechatBadge} · ${brandName}`,
       title: xhsTitle,
-      subtitle: `写给${audience}的避坑与提效SOP`,
-      highlights: ['政策口径拆解', '3步落地实操', '人工vsSaaS对比'],
-      footer: `${brandName} · 财税实务卡片`,
+      subtitle: `写给${audience}的「${brief.cleanTitle.slice(0, 18)}」实战手册`,
+      highlights: coverHighlights,
+      footer: `${brandName} · 多主体多平台聚合开票`,
     },
     {
       index: 2,
       type: 'pain',
-      badge: '01 / 真实踩坑场景',
-      title: '为什么80%的电商财务在这里反复踩坑？',
-      subtitle: scenario.keyData,
-      points: [
-        `核心痛点：${scenario.corePain}`,
-        '人工在多个平台与电子税务局之间来回切换，错开抬头、漏看退款几乎难以避免',
-        '一旦遇到平台考核开票时效或税务数据比对异常，补救成本远高于事前预防',
-      ],
-      footer: '向右滑动查看 3 步实操拆解 →',
+      badge: brief.isQaFocused ? '01 / 核心高频问答' : '01 / 核心要点拆解',
+      title: brief.isQaFocused ? `关于「${brief.cleanTitle.slice(0, 12)}」大家问最多的事` : `围绕「${brief.cleanTitle.slice(0, 12)}」先抓住这几条`,
+      subtitle: `覆盖场景：${brief.platformText}${brief.numbers.length ? ` · 关键数据 ${brief.numbers.slice(0, 2).join(' / ')}` : ''}`,
+      points: expandedPoints.slice(0, 3).map((pt) => pt.concise),
+      footer: '左滑查看深度落地与对比详情 →',
     },
     {
       index: 3,
       type: 'steps',
-      badge: '02 / 实操三步法',
-      title: '财务直接照做的合规落地流程',
-      subtitle: '把高频重复动作标准化，先止血再提效',
-      points: mergedSteps,
-      footer: '建议截图发给财务与运营负责人同步执行',
+      badge: '02 / 实务落地怎么跑',
+      title: `把「${brief.cleanTitle.slice(0, 12)}」落到日常账房`,
+      subtitle: '把重复人工操作交给规则引擎，财务只管异常复核',
+      points: expandedPoints.slice(0, 3).map((pt, i) => `要点 ${i + 1}（${pt.short}）：${pt.body.slice(0, 72)}`),
+      footer: '建议截图发给财务与运营负责人同步对齐',
     },
     {
       index: 4,
       type: 'comparison',
-      badge: '03 / 效率与风控对比',
-      title: '传统手开 vs 聚合开票SaaS',
-      subtitle: '同样是大促爆单，差距拉在哪里？',
-      rows: scenario.comparisonRows,
-      footer: `${brandName} · 多店铺订单自动开票方案`,
+      badge: '03 / 传统手开 vs 聚合方案',
+      title: `同样处理「${brief.cleanTitle.slice(0, 10)}」，差距在哪？`,
+      subtitle: '多店铺经营后，工具选型直接决定财务人效上限',
+      rows: comparisonRows.slice(0, 3),
+      footer: `${brandName} · 效率与合规对比`,
     },
     {
       index: 5,
       type: 'checklist',
-      badge: '04 / 结账前自查清单',
-      title: '建议打印贴桌面的 4 条硬核自查项',
-      subtitle: '每月关账与大促前逐项打勾',
-      points: scenario.checklist,
-      footer: '点赞收藏防走丢 · 评论区留言讨论你的开票难题',
+      badge: '04 / 选型与自查清单',
+      title: '建议收藏对照的 4 条落地核验项',
+      subtitle: '照着逐项打勾，少走 90% 弯路',
+      points: checklistItems,
+      footer: '点赞收藏防走丢 · 评论区留言讨论你的店铺开票场景',
     },
   ];
 
-  // ---------- 2. 抖音（图文轮播 + 60秒口播脚本，严格控制在 ~240-265 字 / ~60秒语速） ----------
-  const shortStep1 = (mergedSteps[0] || scenario.steps[0]).replace(/^第\d步：/, '').slice(0, 34);
-  const shortStep2 = (mergedSteps[1] || scenario.steps[1]).replace(/^第\d步：/, '').slice(0, 34);
+  // ---------- 2. 抖音（60 秒口播分镜脚本 + 5 页图文轮播，紧扣用户输入） ----------
+  const point1Speech = expandedPoints[0] ? expandedPoints[0].concise.slice(0, 48) : `理清${brief.cleanTitle}的核心口径`;
+  const point2Speech = expandedPoints[1] ? expandedPoints[1].concise.slice(0, 48) : '多主体多店铺统一路由开票';
+  const point3Speech = expandedPoints[2] ? expandedPoints[2].concise.slice(0, 44) : '售后退款自动联动红冲防多缴税';
+
   const douyinSegments = [
     {
       timeRange: '0-5秒',
       role: '黄金3秒钩子',
-      spokenText: `做抖店、拼多多的老板先别划走！「${scenario.tag}」处理不好，大促卖得越爆，冤枉税交得越多！`,
-      subtitleCue: `大字弹出：【${scenario.tag}】别白交冤枉税`,
-      visualCue: '中近景直视镜头，手势干脆，背景配订单开票画面',
+      spokenText: toneCfg.dyHook.replace('{TITLE}', brief.cleanTitle),
+      subtitleCue: `大字弹出：【${brief.cleanTitle.slice(0, 14)}】实操必看`,
+      visualCue: '中近景直视镜头，语速干脆，画面上方弹出醒目关键词条',
     },
     {
       timeRange: '5-20秒',
-      role: '痛点放大共鸣',
-      spokenText: `很多团队还在靠财务月底手工对表格：买家退单漏红冲、多店开票超时扣体验分，或者一不留神踩到税务预警红线，补救成本高得吓人。`,
-      subtitleCue: '红黄大字：退单漏冲 / 超时扣分 / 税负飙升',
-      visualCue: '切换 B-roll：财务加班核对 Excel + 平台开票超时提醒',
+      role: '直击痛点/核心疑问',
+      spokenText: brief.isQaFocused
+        ? `最近好多${audience}在问：${brief.qaItems.slice(0, 2).map((q) => q.question).join('')}其实靠人工切后台硬扛根本跑不长，既费人力又怕超时扣分！`
+        : `很多团队在「${brief.cleanTitle}」上反复踩坑，核心就是店铺一多、平台一杂，财务每天在${brief.platformText}和电子税务局之间来回切号，错开漏冲防不胜防。`,
+      subtitleCue: '痛点关键词标亮：多平台切号 / 掉线重登 / 漏红冲',
+      visualCue: '切 B-roll：财务反复登录不同平台后台复制抬头 + Excel 对账画面',
     },
     {
       timeRange: '20-45秒',
-      role: '实操3步法+SaaS演示',
-      spokenText: `记住三招马上理顺：第一，${shortStep1}；第二，${shortStep2}；第三，店铺超过两家直接上【${brandName}】聚合开票工具，订单自动同步、数电票批量秒开、退单联动红冲，财务准点下班。`,
-      subtitleCue: '屏幕左侧依次弹出【① 核口径】【② 控红线】【③ 自动开票】',
-      visualCue: '录屏快剪：多店铺订单一键批量开数电票 + 自动红冲界面',
+      role: '逐条拆解+工具演示',
+      spokenText: `直接给实操答案：第一，${point1Speech}；第二，${point2Speech}；第三，${point3Speech}。像【${brandName}】把这些能力串到一套系统里，订单自动归集、秒级自动开票回传，财务轻松一大截。`,
+      subtitleCue: `依次弹出要点卡：① ${expandedPoints[0]?.short || '多平台'} ② ${expandedPoints[1]?.short || '多主体'} ③ ${expandedPoints[2]?.short || '自动流转'}`,
+      visualCue: `录屏快剪：展示「${brandName}」统一待开票队列、一键合并开具与自动回传界面`,
     },
     {
       timeRange: '45-60秒',
       role: '合规互动引导',
-      spokenText: `你家店铺现在同时运营几个平台、每月大概开多少张票？评论区打个数字，我按你的体量给你拆解最省心的方案！`,
-      subtitleCue: '结尾引导：评论区扣【店铺数+月开票量】',
-      visualCue: '回到主讲人微笑收尾，字幕条提示关注主页看更多财税实操',
+      spokenText: `你现在同时做哪几个电商平台、有几家开票主体？评论区打个数字，我按你的店铺结构给你拆解最省心的配置思路！`,
+      subtitleCue: '结尾引导：评论区留言【平台数+主体数】',
+      visualCue: '切回主讲人微笑收尾，字幕提示关注主页获取更多电商开票实操',
     },
   ];
 
-  const douyinFullScript = douyinSegments.map((s) => `【${s.timeRange}｜${s.role}】${s.spokenText}`).join('\n');
+  const douyinFullScript = douyinSegments
+    .map((s) => `【${s.timeRange}｜${s.role}】${s.spokenText}`)
+    .join('\n');
   const douyinTotalChars = douyinSegments.reduce((acc, s) => acc + s.spokenText.length, 0);
   const douyinEstimatedSec = Math.round(douyinTotalChars / 4.2);
 
   const douyinCarouselSlides = [
-    { page: 1, headline: xhsTitle, copy: `电商老板与财务主管必看，3 分钟理清${scenario.tag}。` },
-    { page: 2, headline: '先看真实损失点', copy: scenario.corePain },
-    { page: 3, headline: '实操第一步与第二步', copy: mergedSteps.slice(0, 2).join('\n') },
-    { page: 4, headline: '大促千单如何提效？', copy: `用${brandName}打通抖店/拼多多/天猫订单，数电票批量自动开具+售后自动红冲。` },
-    { page: 5, headline: '评论区互动', copy: '你家店铺目前开票最大的卡点是什么？留言一起拆解！' },
+    { page: 1, headline: xhsTitle, copy: `面向${audience}的「${brief.cleanTitle}」实战拆解。` },
+    ...expandedPoints.slice(0, 3).map((pt, idx) => ({
+      page: idx + 2,
+      headline: pt.heading.slice(0, 20),
+      copy: pt.body,
+    })),
+    {
+      page: Math.min(5, expandedPoints.slice(0, 3).length + 2),
+      headline: '评论区交流你的场景',
+      copy: `你家在${brief.platformText}开票最卡哪一步？评论区留言一起拆解！`,
+    },
   ];
 
-  // ---------- 3. 微信公众号（全内联 style + 900x383 头图规格） ----------
+  // ---------- 3. 微信公众号（100% 全内联 style + 电商通暖橙默认配色 + 动态 900×383 头图） ----------
+  const wechatSections = [
+    {
+      heading: brief.isQaFocused
+        ? `一、关于「${brief.cleanTitle}」，${audience}最关心的核心问答拆解`
+        : `一、深入拆解「${brief.cleanTitle}」：为什么越早规范越省钱？`,
+      paragraphs: [
+        `在多平台经营与全面数字化电子发票（数电票）深度普及的背景下，越来越多${audience}开始把「${brief.cleanTitle}」提上优先议程。`,
+        brief.isQaFocused
+          ? `结合近期一线电商团队咨询频率最高的问题，我们将涉及${brief.platformText}等多渠道协同的核心疑问逐一整理如下，方便财务与运营直接对照评估：`
+          : `尤其当团队同时布局${brief.platformText}等渠道后，传统分散手开模式很容易在大促、换主体和售后退单环节集中暴雷。下面结合您关注的重点逐项展开：`,
+      ],
+      bullets: expandedPoints.map((pt) => pt.concise),
+    },
+    ...expandedPoints.slice(0, 3).map((pt, idx) => ({
+      heading: `${['二', '三', '四'][idx] || `${idx + 2}`}、实务深挖：${pt.heading}`,
+      paragraphs: [
+        pt.body,
+        idx === 0
+          ? `以「${brandName}」服务成长型多店商家的实践来看，把这部分规则前置到系统层，比单纯增加财务人手更稳健，也能避免节假日或人员交接导致的断档风险。`
+          : `建议在落地前先拿近 30 天的真实订单明细做一轮全链路跑测，核验抬头校验、税编匹配、合并/拆分规则以及平台回传状态是否全部达标。`,
+      ],
+    })),
+  ];
+
+  const coverMetrics = expandedPoints.slice(0, 3).map((pt, i) => ({
+    label: pt.short.slice(0, 9) || ['多平台聚合', '多主体在线', '自动化开票'][i],
+    val: ['一站直连', '稳定可控', '合规提效'][i],
+    ratio: [0.92, 0.86, 0.8][i],
+  }));
+  while (coverMetrics.length < 3) {
+    coverMetrics.push({ label: '数电票自动化', val: '实时归档', ratio: 0.84 });
+  }
+
   const wechatDoc = {
-    title: cleanTitle,
-    digest: `面向${audience}的实战拆解：围绕${scenario.tag}，讲透政策口径、常见多缴税盲区与多店铺数电票自动化落地路径。`,
-    lead: `近期不少${audience}在复盘大促利润时发现，前端流量算得清清楚楚，后端却在开票与税务环节暗暗失血。今天围绕「${cleanTitle}」，结合一线电商财税实务，把风险点、实操步骤和工具化落地方案一次讲透。`,
+    title:
+      brief.cleanTitle.length <= 12
+        ? `${brief.cleanTitle}全解析：${expandedPoints[0]?.short || '多平台多主体'}实务与避坑指南`
+        : brief.cleanTitle,
+    digest: `面向${audience}的「${brief.cleanTitle}」深度拆解，涵盖${expandedPoints
+      .slice(0, 3)
+      .map((p) => p.short)
+      .join('、')}与落地对比清单。`,
+    lead: `围绕「${brief.cleanTitle}」，本文结合${brief.platformText}一线电商财务与开票实务，将您最关注的${
+      brief.parsedItems.length ? `${brief.parsedItems.length}大核心要点` : '关键业务卡点'
+    }、人工与系统对比及落地自查项一次讲清。`,
     brandName,
     theme: wechatTheme,
-    sections: [
-      {
-        heading: `一、为什么「${scenario.tag}」成了电商利润的隐形黑洞？`,
-        paragraphs: [
-          `在全面数字化电子发票（数电票）全面普及、金税四期数据交叉比对持续深化的背景下，电商行业的财税管理已经彻底告别“月底糊涂账”时代。`,
-          `一线调研中，最突出的卡点集中在：${scenario.corePain}。${scenario.keyData}。不少团队前期只顾着冲 GMV，等到收到平台延迟开票判罚或税务风险提示函时，才发现基础台账缺失、人工补救难度极大。`,
-        ],
-        bullets: userPoints.length ? userPoints : undefined,
-      },
-      {
-        heading: '二、财务与运营可直接落地的三步实务操作',
-        paragraphs: [
-          `解决这类问题不能光靠财务人员“多加几天班”，核心在于把政策要求转化为可执行、可核对的日常动作：`,
-        ],
-        bullets: mergedSteps,
-      },
-      {
-        heading: `三、从人工硬扛到系统自动闭环：${brandName}如何帮团队提效降错`,
-        paragraphs: [
-          `当单店或多店月开票量超过 300 张、或同时经营抖店、拼多多、淘宝天猫与视频号小店时，人工复制粘贴开票的边际错误率会指数级上升。`,
-          `通过接入像「${brandName}」这类专为电商场景设计的聚合开票 SaaS，财务团队可以把“多平台抓单—智能匹配税收分类编码—数电票批量开具回传—售后仅退款自动联动红冲—XML/PDF双格式归档”串成一条自动化流水线，不仅守住平台体验分，更让每一分销项税和成本票清清楚楚。`,
-        ],
-      },
-    ],
-    comparisonRows: scenario.comparisonRows,
-    checklist: scenario.checklist,
-    cta: `如果您的团队正在处理抖店、拼多多或多店铺数电票开票与红冲对账难题，欢迎将本文转发给财务与运营负责人，一起对照清单查漏补缺。`,
+    tableTitle: `围绕「${brief.cleanTitle}」：人工模式 vs ${brandName} 对比`,
+    checklistTitle: `「${brief.cleanTitle}」上线与月结自查清单`,
+    sections: wechatSections,
+    comparisonRows,
+    checklist: checklistItems,
+    cta: `如果您的团队正在评估「${brief.cleanTitle}」或多平台数电票自动化方案，欢迎转发给财务与运营负责人一起对照清单盘点需求。`,
     coverSpec: {
       width: 900,
       height: 383,
-      badge: `${scenario.tag} · 深度实务`,
-      headline: cleanTitle.slice(0, 26),
-      subline: `写给${audience}的数电票自动化与合规避坑指南`,
+      badge: `${toneCfg.wechatBadge} · ${brandName}`,
+      headline: brief.cleanTitle.slice(0, 26),
+      subline: expandedPoints
+        .slice(0, 2)
+        .map((p) => p.short)
+        .join(' · ')
+        .slice(0, 34),
       brandName,
       theme: wechatTheme,
+      metrics: coverMetrics,
     },
   };
   wechatDoc.html = renderWechatInlineHtml(wechatDoc, wechatTheme);
 
-  // ---------- 4. 百家号（百度 SEO 长尾词 + 合规清理） ----------
+  // ---------- 4. 百家号（紧扣用户输入的百度 SEO 长尾词 + 问答 FAQ + 合规清理） ----------
+  const bjhFaqLines = brief.qaItems.length
+    ? brief.qaItems.flatMap((qa) => [`**问：${qa.question}**`, `答：${qa.answer}。`, ''])
+    : [
+        `**问：中小多店商家在落地「${brief.cleanTitle}」时最应优先解决什么？**`,
+        `答：优先打通${brief.platformText}订单统一抓取与多主体税号路由，再同步配置售后退款自动红冲与数电票 XML 归档，避免错开、漏红冲和超时赔付。`,
+        '',
+        `**问：数电发票开具后遇到买家仅退款或抬头有误如何处理？**`,
+        `答：数电发票已取消传统作废功能，无论当月还是跨月，均需按规范发起红字信息确认单并开具红字数电发票进行冲减。`,
+      ];
+
   const bjhRawBody = [
-    `近年来，随着国家税务总局数电票全面推行以及抖店、拼多多、淘宝天猫等主流电商平台开票时效考核趋严，“${cleanTitle}”成为众多电商商家与财务人员高频检索的实务难题。本文将结合现行财税管理口径与一线电商操作经验，系统拆解处理步骤与避坑要点。`,
+    `随着多平台电商经营成为常态以及数电发票全面普及，“${brief.cleanTitle}”成为大量${audience}在百度高频搜索的实务焦点。本文结合${brief.platformText}等主流渠道的真实开票流程，系统解答核心疑问并梳理标准化落地方案。`,
     '',
-    `## 一、核心痛点解析：为什么电商商家容易在此环节吃亏？`,
-    `在实际经营中，${scenario.corePain}。行业实务数据显示，${scenario.keyData}。如果依然停留在手工逐笔核对订单、月底突击补票的粗放模式，不仅财务人力消耗巨大，还容易引发税负异常波动。`,
+    `## 一、「${brief.cleanTitle}」核心要点与实务拆解`,
+    ...expandedPoints.map((pt, i) => `${i + 1}. **${pt.heading}**：${pt.body}`),
     '',
-    `## 二、分步实操指南：电商财务标准化处理流程`,
-    ...mergedSteps.map((s, idx) => `${idx + 1}. **${s.split('：')[0] || `步骤${idx + 1}`}**：${s}`),
+    `## 二、传统人工开票与「${brandName}」聚合方案对比`,
+    ...comparisonRows.map(
+      (r) => `- **${r.dimension}**：传统模式常见卡点是「${r.manual}」；而采用${brandName}等聚合方案可实现「${r.saas}」。`
+    ),
     '',
-    `## 三、多店铺商家如何借助聚合开票 SaaS 提升效率？`,
-    `对于同时布局多个电商平台的团队而言，依靠单一人工窗口逐单录票难以应对大促洪峰。通过引入支持多平台订单自动同步、数电票批量开具回传、仅退款自动红冲以及 XML 电子档案自动留存的${brandName}类数字化工具，可将原本耗时数日的开票与对账工作压缩至分钟级完成，同时降低错开、漏红冲风险。`,
+    `## 三、落地执行建议`,
+    ...checklistItems.map((c, i) => `${i + 1}. ${c}`),
     '',
-    `## 四、常见问题解答（FAQ）`,
-    `**问：数电票开错或者遇到买家仅退款，可以直接作废吗？**`,
-    `答：数电票全面取消了传统纸质/税控发票的“作废”功能。无论是否跨月，只要发生退货、仅退款或抬头有误，均应通过电子税务局或合规开票系统发起红字信息确认单，按流程开具红字数电票进行冲减。`,
-    '',
-    `**问：小规模电商企业哪些收入需要计入 500 万滚动销售额？**`,
-    `答：连续 12 个月（或 4 个季度）内的全部应税销售额，包括已开具发票收入、未开具发票的真实成交收入以及税务稽查查补销售额，均需纳入累计核算。`,
-    '',
-    `（本文内容依据公开财税政策与电商财务通用实务整理，供企业内部合规管理参考。）`,
+    `## 四、常见高频问题解答（FAQ）`,
+    ...bjhFaqLines,
+    `（本文依据公开财税管理规范及一线电商开票实务整理，供企业内部数字化选型与合规管理参考。）`,
   ].join('\n');
 
   const bjhCleaned = cleanContent(bjhRawBody, {
@@ -590,17 +843,20 @@ function buildLocalFivePlatformOutput({
   });
 
   const baijiahao = {
-    title: `${cleanTitle}（附2026电商财务实操步骤与自查清单）`,
+    title:
+      brief.cleanTitle.length <= 16
+        ? `${brief.cleanTitle}怎么落地？2026多平台电商财务实操与选型全解`
+        : `${brief.cleanTitle}（2026实务拆解与避坑清单）`,
     alternativeTitles: [
-      `${scenario.seoKeywords[0]}？电商财务一文讲清处理流程`,
-      `收藏！${cleanTitle}：抖店拼多多商家避坑实务`,
-      `数电票时代电商怎么开票更省心？${scenario.tag}全解析`,
+      `${seoKeywords[0]}？电商财务一文讲清关键细节`,
+      `${brief.cleanTitle}常见高频问答：${expandedPoints[0]?.short || '多平台多主体'}怎么实现`,
+      `收藏！${brief.cleanTitle}：${audience}必看的提效与合规指南`,
     ],
-    seoKeywords: scenario.seoKeywords,
-    metaDescription: `详解${cleanTitle}：涵盖${scenario.seoKeywords.slice(0, 3).join('、')}等一线实操流程，帮助${audience}规避多缴税与超时风险，实现数电票高效合规管理。`.slice(
-      0,
-      140
-    ),
+    seoKeywords,
+    metaDescription: `系统解析「${brief.cleanTitle}」：围绕${expandedPoints
+      .slice(0, 3)
+      .map((p) => p.short)
+      .join('、')}等核心问题给出实操方案，覆盖${brief.platformText}，助力电商财务合规降本。`.slice(0, 140),
     body: bjhCleaned.cleaned,
     complianceReport: {
       replacedCount: bjhCleaned.replacedCount,
@@ -610,31 +866,33 @@ function buildLocalFivePlatformOutput({
     },
   };
 
-  // ---------- 5. 搜狐号（财经观察口吻） ----------
+  // ---------- 5. 搜狐号（围绕用户主题的财经观察口吻） ----------
   const sohu = {
-    title: `财经观察｜${cleanTitle}：数电票与强合规周期下，电商财务数字化进入深水区`,
-    lead: `在平台经济监管常态化与全面数字化电子发票（数电票）加速渗透的双重驱动下，电商企业的竞争正从前端流量投放延伸至后端业财合规效率。围绕「${scenario.tag}」暴露出的行业痛点，折射出中小电商品牌向精细化财税治理转型的迫切需求。`,
+    title: `财经观察｜从「${brief.cleanTitle}」看电商后端数字化：多平台业财协同进入提速期`,
+    lead: `当线上零售从单平台流量红利走向全域多店并跑，围绕「${brief.cleanTitle}」浮现出的高频经营诉求，正倒逼电商品牌重构后端财务与开票基础设施。`,
     body: [
-      `在平台经济监管常态化与数电票全面落地的背景下，中国电商行业正经历一场深刻的“后端基础设施重塑”。长期以来，不少高增长电商卖家将资源集中于直播投流与供应链测款，而财务与开票环节却仍停留在人工导表、逐笔核验的半手工阶段。`,
+      `近年来，越来越多成长型电商企业同时布局${brief.platformText}等多个线上阵地，并伴随多主体、多公司协同运营。在此背景下，「${brief.cleanTitle}」正从边缘性的财务操作细节，演变为直接影响履约体验分、人力成本与税务合规安全的关键议题。`,
       '',
-      `### 一、行业透视：流量红利见顶后，财税损耗正在吞噬电商净利`,
-      `近期多地财税实务案例与平台治理动向显示，${scenario.corePain}。结合行业样本观察，${scenario.keyData}。当行业整体毛利率趋于收敛，一笔遗漏的红冲发票、一次因未及时监控 500 万滚动阈值引发的税负跳升，都可能直接吞噬掉商家数月的经营净利。`,
+      `### 一、一线业务透视：围绕「${brief.cleanTitle}」的真实诉求`,
+      ...expandedPoints.map((pt) => `- **${pt.heading}**：${pt.body}`),
       '',
-      `### 二、治理破局：从“事后补救”转向“业财前置风控”`,
-      `多位资深电商财税观察人士指出，面对金税四期“以数治税”的多维比对逻辑，企业必须建立制度化与系统化并行的防线：`,
-      ...mergedSteps.map((s) => `- ${s}`),
+      `### 二、效率与合规再平衡：传统手工作业为何难以为继`,
+      `对比分析显示，${comparisonRows
+        .slice(0, 2)
+        .map((r) => `在${r.dimension}环节，传统模式普遍存在“${r.manual}”的瓶颈，而数字化聚合体系已能实现“${r.saas}”`)
+        .join('；')}。在行业毛利率趋于收敛的周期里，后端票税损耗与隐性人工开支正成为拉开盈利差距的重要变量。`,
       '',
-      `### 三、趋势研判：聚合开票 SaaS 成多平台商家标配基础设施`,
-      `从产业演进视角看，同时布局抖店、拼多多、淘宝天猫及私域渠道已成为电商常态，单靠扩充财务人手显然不具规模经济性。以「${brandName}」为代表的垂类电商开票 SaaS，通过直连多平台订单流与数电票接口，正在帮助成长型商家打通“订单成交—自动开票—售后红冲—XML归档”的数字化底座。`,
+      `### 三、产业观察：垂类聚合开票 SaaS 迈向基础设施化`,
+      `以「${brandName}」为代表的电商垂类聚合开票中台，正在将多平台接口归集、多主体在线稳定协同、智能合并/拆分以及售后自动红冲沉淀为标准化服务，使中小与中大型电商团队无需自建庞大研发团队即可拥有合规高效的财税底座。`,
       '',
       `### 观察结语`,
-      `合规不再只是大型品牌企业的成本项，而是决定电商企业能否穿越周期、稳健扩张的核心护城河。谁能率先完成前端订单与后端财税的数据协同，谁就能在存量竞争时代握紧更扎实的利润安全垫。`,
+      `全域电商时代，前端拼投放与供应链，后端拼业财自动化与合规韧性。率先把「${brief.cleanTitle}」跑通标准化与自动化的商家，将在存量竞争中沉淀出更稳健的经营安全垫。`,
     ].join('\n'),
-    tags: ['电商财经观察', '数电票', '财税数字化', '企业服务SaaS', '金税四期'],
+    tags: ['电商财经观察', brief.cleanTitle.slice(0, 10), '数电票', '财税数字化', brandName],
   };
 
   return {
-    scenario: scenario.tag,
+    scenario: brief.isQaFocused ? '高频问答定制' : brief.cleanTitle.slice(0, 14),
     xiaohongshu: {
       title: xhsTitle,
       titleLength: [...xhsTitle].length,
@@ -643,7 +901,7 @@ function buildLocalFivePlatformOutput({
       cards: xhsCards,
     },
     douyin: {
-      title: cleanTitle,
+      title: brief.cleanTitle,
       spokenScript60s: {
         totalChars: douyinTotalChars,
         estimatedSeconds: douyinEstimatedSec,
@@ -651,8 +909,8 @@ function buildLocalFivePlatformOutput({
         fullScript: douyinFullScript,
       },
       carouselSlides: douyinCarouselSlides,
-      bgmSuggestion: '节奏明快的商务轻电子/干货节拍（BPM 105–115），音量压至人声 12%',
-      tags: ['#电商财务', '#抖店开票', '#数电票', '#电商干货', '#老板财税课'],
+      bgmSuggestion: '节奏轻快的现代商务/干货科普节拍（BPM 105–115），音量压至人声 12%',
+      tags: ['#电商开票', '#电商财务', '#数电票', '#电商干货', `#${brandName.replace(/\s+/g, '')}`],
     },
     wechat: wechatDoc,
     baijiahao,
@@ -660,21 +918,77 @@ function buildLocalFivePlatformOutput({
   };
 }
 
+// =========================================================================
+// 远程大模型「双路并行」高质量创作（彻底解决智谱 GLM JSON 截断/解析失败并提升创作深度）
+// =========================================================================
+
+async function callRemoteJsonWithRetry({ config, systemPrompt, userPrompt, maxTokens, fetchImpl }) {
+  const first = await callChatCompletion({
+    config,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.7,
+    maxTokens,
+    expectJson: true,
+    timeoutMs: 90000,
+    fetchImpl,
+  });
+
+  if (first.ok) {
+    const parsed = extractJsonObject(first.content);
+    if (parsed) {
+      return { ok: true, data: parsed, model: first.model || config.model };
+    }
+  }
+
+  // 若首次未拿到合法 JSON（非认证/余额错误），自动用精简严格 JSON 指令重试一次
+  if (first.reason === 'http_401' || first.reason === 'http_429') {
+    return { ok: false, reason: first.reason, error: first.error };
+  }
+
+  const retry = await callChatCompletion({
+    config,
+    systemPrompt: `${systemPrompt}\n\n【格式强约束】你必须只输出一个合法、完整的 JSON 对象，字符串内的换行全部写成 \\n，不得出现任何 JSON 之外的解释或 Markdown 标题。`,
+    userPrompt,
+    temperature: 0.45,
+    maxTokens,
+    expectJson: true,
+    timeoutMs: 90000,
+    fetchImpl,
+  });
+
+  if (retry.ok) {
+    const parsed = extractJsonObject(retry.content);
+    if (parsed) {
+      return { ok: true, data: parsed, model: retry.model || config.model };
+    }
+    return {
+      ok: false,
+      reason: 'invalid_json',
+      error: `模型输出未能解析为标准 JSON（前80字：${retry.content.slice(0, 80).replace(/\s+/g, ' ')}）`,
+    };
+  }
+  return { ok: false, reason: retry.reason || first.reason, error: retry.error || first.error };
+}
+
 /**
- * 统一五平台内容生成入口：优先按配置调用大模型，未配置或调用异常时自动无缝回退至内置本地财税引擎
+ * 统一五平台内容生成入口：
+ * - 远程模型：双路并行（A路：小红书+抖音；B路：公众号+百家号+搜狐号），速度快、深度高、绝不因单次超长 JSON 截断！
+ * - 本地免 Key：内容驱动型 v2 引擎，100% 围绕用户标题/提纲/问答动态创作。
  */
 export async function generateFivePlatforms({
   title,
   outline = '',
   audience = '电商老板与财务主管',
   tone = '专业实战',
-  brandName = '电商通开票SaaS',
-  wechatTheme = 'blue',
+  brandName = '电商通开票',
+  wechatTheme = 'warm',
+  variation = 0,
   settings = {},
   llmOverride = {},
+  fetchImpl = fetch,
 }) {
   const config = resolveLlmConfig(settings, llmOverride);
-  // 先构建一份完备的本地基准稿件，便于远程模型缺字段时补全或失败时无缝回退
   const localBase = buildLocalFivePlatformOutput({
     title,
     outline,
@@ -682,101 +996,148 @@ export async function generateFivePlatforms({
     tone,
     brandName,
     wechatTheme,
+    variation,
   });
 
   let finalOutput = localBase;
   let usedProvider = 'local';
-  let usedModel = 'taxmedia-local-v1';
+  let usedModel = 'dst-local-v2';
   let fallbackNotice = '';
 
   if (config.isRemote) {
-    const systemPrompt = `你是中国大陆顶尖的「电商财务开票 SaaS」内容营销总监兼注册税务师顾问。
-请根据用户提供的主题与提纲，同时输出适配 5 个中国大陆自媒体平台的差异化高质量内容，严格以单个合法 JSON 对象返回（不要包裹 Markdown 说明文字）。
-约束红线：
-1. 严禁出现“避税/买票/虚开/100%/全网第一/加微信/VX/扫码领”等大陆平台违禁词与站外导流词；
-2. 严禁使用“总而言之/综上所述/值得注意的是/赋能/抓手”等 AI 套话；
-3. 小红书 title 必须严格 <= 20 个汉字；
-4. 抖音口播脚本控制在 200-260 字（约 60 秒语速），包含 4 段带时间轴的分镜脚本；
-5. 百家号必须提供 6-8 个真实百度 SEO 长尾词，无外链无导流；
-6. 搜狐号必须为客观专业的“财经观察”媒体评论口吻。`;
+    const sharedContext = `【用户选题】${title}
+【框架思路/核心提纲】
+${outline || '围绕上述选题结合中国大陆电商财税开票实务深度展开'}
+【目标受众】${audience}
+【指定语调】${tone}
+【软植入品牌】${brandName}
+【严格要求】
+1. 每一段内容、问答、案例、卡片要点都必须紧紧围绕用户输入的【选题】和【框架思路】真实展开，严禁套用无关模板或编造偏题故事！如果用户给了问答（如多平台/多主体/中间号/合并开票），必须把每个问答的真实细节写透、扩写到位。
+2. 严禁出现大陆平台违禁词（合理避税/避税/买票/虚开/100%/全网第一/绝对/零风险/加微信/VX/扫码领）与 AI 套话（总而言之/综上所述/值得注意的是/赋能/抓手/闭环）。
+3. 严格只输出合法 JSON 对象，字符串内部换行请用 \\n 转义，不要输出任何额外说明文字。`;
 
-    const userPrompt = `主题：${title}
-框架思路/提纲：${outline || '围绕抖店/拼多多/淘宝数电票实务与开票SaaS降本增效展开'}
-目标受众：${audience}
-语调风格：${tone}
-软植入品牌名：${brandName}
+    // A 路：短图文与短视频视觉平台（小红书 + 抖音）
+    const sysA = `你是中国大陆顶级的 B2B 电商财税 SaaS 新媒体爆款主编，极度擅长小红书高收藏图文卡片与抖音高完播 60 秒口播脚本。`;
+    const userA = `${sharedContext}
 
-请严格按如下 JSON 结构输出：
+请输出包含 xiaohongshu 和 douyin 的单个 JSON 对象：
 {
   "xiaohongshu": {
-    "title": "不超过20字",
-    "body": "正文",
-    "tags": ["#标签1", "#标签2"],
+    "title": "吸引点击且严格不超过20个汉字的标题",
+    "body": "真实有网感的小红书正文（400-650字，分段清晰，带适度emoji，紧扣用户提纲与问答，自然软植入${brandName}，结尾合规引导评论区互动）",
+    "tags": ["#标签1", "#标签2", "#标签3", "#标签4", "#标签5", "#标签6"],
     "cards": [
-      {"index":1,"type":"cover","badge":"标签","title":"大标题","subtitle":"副标题","highlights":["亮点1","亮点2","亮点3"],"footer":"页脚"},
-      {"index":2,"type":"pain","badge":"01/痛点","title":"标题","subtitle":"副标","points":["点1","点2","点3"],"footer":"页脚"},
-      {"index":3,"type":"steps","badge":"02/实操","title":"标题","subtitle":"副标","points":["步骤1","步骤2","步骤3"],"footer":"页脚"},
-      {"index":4,"type":"checklist","badge":"03/清单","title":"标题","subtitle":"副标","points":["清单1","清单2","清单3","清单4"],"footer":"页脚"}
+      {"index":1,"type":"cover","badge":"顶角标","title":"封面主标题(<=20字)","subtitle":"副标题","highlights":["从用户提纲提炼亮点1","亮点2","亮点3"],"footer":"${brandName} · 实战卡片"},
+      {"index":2,"type":"pain","badge":"01 / 核心痛点或问答","title":"卡片标题","subtitle":"副标","points":["紧扣输入要点1","紧扣输入要点2","紧扣输入要点3"],"footer":"左滑继续看 →"},
+      {"index":3,"type":"steps","badge":"02 / 实务落地拆解","title":"卡片标题","subtitle":"副标","points":["实操步骤1","实操步骤2","实操步骤3"],"footer":"建议转发财务同事"},
+      {"index":4,"type":"comparison","badge":"03 / 人工vs系统对比","title":"对比标题","subtitle":"副标","rows":[{"dimension":"维度1","manual":"人工痛点","saas":"${brandName}方案"},{"dimension":"维度2","manual":"人工痛点","saas":"${brandName}方案"},{"dimension":"维度3","manual":"人工痛点","saas":"${brandName}方案"}],"footer":"${brandName}"},
+      {"index":5,"type":"checklist","badge":"04 / 自查清单","title":"清单标题","subtitle":"副标","points":["自查项1","自查项2","自查项3","自查项4"],"footer":"点赞收藏防走丢"}
     ]
   },
   "douyin": {
-    "title": "标题",
+    "title": "抖音高点击标题",
     "segments": [
-      {"timeRange":"0-5秒","role":"黄金钩子","spokenText":"口播词","subtitleCue":"字幕提示","visualCue":"画面建议"},
-      {"timeRange":"5-20秒","role":"痛点共鸣","spokenText":"口播词","subtitleCue":"字幕提示","visualCue":"画面建议"},
-      {"timeRange":"20-45秒","role":"实操方法","spokenText":"口播词","subtitleCue":"字幕提示","visualCue":"画面建议"},
-      {"timeRange":"45-60秒","role":"评论互动","spokenText":"口播词","subtitleCue":"字幕提示","visualCue":"画面建议"}
+      {"timeRange":"0-5秒","role":"黄金3秒钩子","spokenText":"口语化抓人钩子(30-45字)","subtitleCue":"大字字幕","visualCue":"镜头建议"},
+      {"timeRange":"5-20秒","role":"痛点/场景共鸣","spokenText":"真实场景共鸣(60-80字)","subtitleCue":"重点字幕","visualCue":"B-roll画面"},
+      {"timeRange":"20-45秒","role":"核心干货/卖点拆解","spokenText":"紧扣用户提纲讲透方案并自然带出${brandName}(90-120字)","subtitleCue":"分点字幕","visualCue":"系统演示画面"},
+      {"timeRange":"45-60秒","role":"合规评论引导","spokenText":"自然引导评论区互动(35-50字)","subtitleCue":"互动字幕","visualCue":"出镜收尾"}
     ],
-    "carouselSlides": [{"page":1,"headline":"标题","copy":"短文案"}],
-    "tags": ["#标签1"]
-  },
-  "wechat": {
-    "title": "公众号标题",
-    "digest": "摘要",
-    "lead": "导语",
-    "sections": [{"heading":"小标题","paragraphs":["段落1","段落2"],"bullets":["要点1","要点2"]}],
-    "checklist": ["自查1","自查2","自查3"],
-    "cta": "结尾互动语"
-  },
-  "baijiahao": {
-    "title": "SEO标题",
-    "alternativeTitles": ["备选1","备选2"],
-    "seoKeywords": ["长尾词1","长尾词2","长尾词3","长尾词4","长尾词5","长尾词6"],
-    "metaDescription": "120字以内搜索摘要",
-    "body": "Markdown结构化正文"
-  },
-  "sohu": {
-    "title": "财经观察｜标题",
-    "lead": "导语",
-    "body": "财经观察正文",
-    "tags": ["标签1","标签2"]
+    "carouselSlides": [
+      {"page":1,"headline":"第1页标题","copy":"简短有力文案"},
+      {"page":2,"headline":"第2页标题","copy":"简短有力文案"},
+      {"page":3,"headline":"第3页标题","copy":"简短有力文案"},
+      {"page":4,"headline":"第4页标题","copy":"简短有力文案"},
+      {"page":5,"headline":"第5页标题","copy":"评论区互动引导"}
+    ],
+    "bgmSuggestion": "具体的BGM风格与节奏建议",
+    "tags": ["#标签1", "#标签2", "#标签3", "#标签4", "#标签5"]
   }
 }`;
 
-    const llmRes = await callChatCompletion({
-      config,
-      systemPrompt,
-      userPrompt,
-      temperature: 0.65,
-      maxTokens: 3800,
-      expectJson: true,
-    });
+    // B 路：长文深度与搜索引擎平台（微信公众号 + 百家号 + 搜狐号）
+    const sysB = `你是资深中国大陆财经专栏主编、注册税务师内容顾问及百度 SEO 专家，擅长产出有行业深度、结构清晰、零 AI 套话的长文。`;
+    const userB = `${sharedContext}
 
-    if (llmRes.ok) {
-      const parsed = extractJsonObject(llmRes.content);
-      if (parsed && typeof parsed === 'object') {
-        usedProvider = config.provider;
-        usedModel = llmRes.model || config.model;
-        finalOutput = mergeRemoteWithBase(parsed, localBase, { brandName, wechatTheme });
-      } else {
-        fallbackNotice = `远程模型（${config.provider}）返回非标准 JSON，已自动切换至内置本地财税引擎补全。`;
+请输出包含 wechat、baijiahao 和 sohu 的单个 JSON 对象：
+{
+  "wechat": {
+    "title": "有吸引力的微信公众号长文标题",
+    "digest": "60-90字摘要",
+    "lead": "100-150字切入导语（紧扣用户选题）",
+    "sections": [
+      {"heading":"一、小标题","paragraphs":["深度段落1","深度段落2"],"bullets":["关键要点1","关键要点2","关键要点3"]},
+      {"heading":"二、小标题","paragraphs":["紧扣用户提纲/问答的深度展开段落1","段落2"]},
+      {"heading":"三、小标题","paragraphs":["结合${brandName}的落地实务段落1","段落2"]}
+    ],
+    "comparisonRows": [
+      {"dimension":"核心维度1","manual":"传统人工方式","saas":"${brandName}自动化方案"},
+      {"dimension":"核心维度2","manual":"传统人工方式","saas":"${brandName}自动化方案"},
+      {"dimension":"核心维度3","manual":"传统人工方式","saas":"${brandName}自动化方案"}
+    ],
+    "checklist": ["可落地自查1","可落地自查2","可落地自查3","可落地自查4"],
+    "cta": "合规自然的结尾互动语"
+  },
+  "baijiahao": {
+    "title": "含核心搜索词的百度SEO主标题",
+    "alternativeTitles": ["问答式SEO备选标题1","痛点式SEO备选标题2","清单式SEO备选标题3"],
+    "seoKeywords": ["长尾词1","长尾词2","长尾词3","长尾词4","长尾词5","长尾词6","长尾词7","长尾词8"],
+    "metaDescription": "100-130字百度搜索摘要",
+    "body": "700-1000字结构化正文（含 ## 小标题与 ## 常见问题解答FAQ，紧扣用户提纲，无任何外链、手机号或加微导流）"
+  },
+  "sohu": {
+    "title": "财经观察｜客观专业的媒体评论标题",
+    "lead": "100-140字财经观察导语与行业研判",
+    "body": "700-1000字财经专栏观察正文（含 ### 行业透视 / ### 实务破局 / ### 趋势研判 / ### 观察结语，客观第三方视角自然提及${brandName}）",
+    "tags": ["标签1","标签2","标签3","标签4","标签5"]
+  }
+}`;
+
+    const [resA, resB] = await Promise.all([
+      callRemoteJsonWithRetry({
+        config,
+        systemPrompt: sysA,
+        userPrompt: userA,
+        maxTokens: 2800,
+        fetchImpl,
+      }),
+      callRemoteJsonWithRetry({
+        config,
+        systemPrompt: sysB,
+        userPrompt: userB,
+        maxTokens: 3600,
+        fetchImpl,
+      }),
+    ]);
+
+    const mergedRemote = {};
+    const notices = [];
+
+    if (resA.ok) {
+      Object.assign(mergedRemote, resA.data);
+      usedProvider = config.provider;
+      usedModel = resA.model || config.model;
+    } else {
+      notices.push(`小红书/抖音路失败（${resA.error || resA.reason}）`);
+    }
+
+    if (resB.ok) {
+      Object.assign(mergedRemote, resB.data);
+      usedProvider = config.provider;
+      usedModel = resB.model || config.model;
+    } else {
+      notices.push(`公众号/百家号/搜狐号路失败（${resB.error || resB.reason}）`);
+    }
+
+    if (resA.ok || resB.ok) {
+      finalOutput = mergeRemoteWithBase(mergedRemote, localBase, { brandName, wechatTheme });
+      if (notices.length > 0) {
+        fallbackNotice = `远程模型（${config.provider}）部分成功：${notices.join('；')}，失败部分已用本地智能引擎自动补齐。`;
       }
     } else {
-      fallbackNotice = `远程模型（${config.provider}）调用失败（${llmRes.reason}），已自动回退至内置本地财税引擎。`;
+      fallbackNotice = `远程模型（${config.provider}/${config.model}）调用未成功：${resA.error || resA.reason}；已自动切换至本地智能引擎 v2 生成。`;
     }
   }
 
-  // 自动执行五平台合规与 AI 味体检
   const audits = {
     xiaohongshu: auditContent(`${finalOutput.xiaohongshu.title}\n${finalOutput.xiaohongshu.body}`, {
       platform: 'xiaohongshu',
@@ -817,7 +1178,7 @@ function mergeRemoteWithBase(remote, base, { brandName, wechatTheme }) {
     titleLength: [...xhsTitle].length,
     cards:
       Array.isArray(remote?.xiaohongshu?.cards) && remote.xiaohongshu.cards.length >= 3
-        ? remote.xiaohongshu.cards
+        ? remote.xiaohongshu.cards.map((c, idx) => ({ index: idx + 1, ...c }))
         : base.xiaohongshu.cards,
   };
 
@@ -841,7 +1202,11 @@ function mergeRemoteWithBase(remote, base, { brandName, wechatTheme }) {
       Array.isArray(remote?.douyin?.carouselSlides) && remote.douyin.carouselSlides.length >= 3
         ? remote.douyin.carouselSlides
         : base.douyin.carouselSlides,
-    tags: Array.isArray(remote?.douyin?.tags) && remote.douyin.tags.length ? remote.douyin.tags : base.douyin.tags,
+    bgmSuggestion: remote?.douyin?.bgmSuggestion || base.douyin.bgmSuggestion,
+    tags:
+      Array.isArray(remote?.douyin?.tags) && remote.douyin.tags.length
+        ? remote.douyin.tags
+        : base.douyin.tags,
   };
 
   const wechatMerged = {
@@ -849,7 +1214,10 @@ function mergeRemoteWithBase(remote, base, { brandName, wechatTheme }) {
     ...(remote.wechat || {}),
     brandName,
     theme: wechatTheme,
-    comparisonRows: base.wechat.comparisonRows,
+    comparisonRows:
+      Array.isArray(remote?.wechat?.comparisonRows) && remote.wechat.comparisonRows.length >= 2
+        ? remote.wechat.comparisonRows
+        : base.wechat.comparisonRows,
     coverSpec: {
       ...base.wechat.coverSpec,
       headline: (remote?.wechat?.title || base.wechat.title).slice(0, 26),
